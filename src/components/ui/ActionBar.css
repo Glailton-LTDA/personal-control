@@ -1,0 +1,73 @@
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.75rem 0 max(0.5rem, env(safe-area-inset-bottom));
+  background: var(--bg-card);
+  border-top: 1px solid var(--glass-border);
+  color: var(--text-main);
+}
+.action-bar[data-context='dialog'] {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+}
+.action-bar[data-context='page'] {
+  position: fixed;
+  inset-inline: 1rem;
+  bottom: calc(1rem + var(--keyboard-inset, 0px) + env(safe-area-inset-bottom));
+  z-index: 80;
+  padding: 0.75rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  max-height: calc(var(--visible-viewport-height, 100dvh) - 5rem);
+  overflow-y: auto;
+}
+
+.action-bar :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.action-bar :is(button, a):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.action-bar button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.action-bar .btn-secondary.health-danger {
+  color: var(--danger);
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .action-bar[data-context='page'] {
+    inset-inline-start: calc(70px + 1rem);
+  }
+}
+@media (max-width: 767px) {
+  .action-bar[data-context='page'] {
+    bottom: calc(
+      max(65px, var(--keyboard-inset, 0px)) + 0.5rem +
+        env(safe-area-inset-bottom)
+    );
+  }
+  .action-bar[data-context='page'] > button {
+    flex: 1 1 7rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .action-bar * {
+    transition: none !important;
+  }
+}

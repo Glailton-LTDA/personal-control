@@ -4,6 +4,17 @@ Este arquivo registra todas as alterações notáveis feitas no projeto **Person
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-11-28
+
+### Melhorado
+- **Componentes e feedback (PC-003)**: ações de registros e formulários padronizadas, com acesso persistente a salvar, editar e gerenciar sem procurar botões no fim da rolagem.
+- Barra compartilhada em guia médico, finanças, veículos, investimentos, viagens, listas, editor de músicas e ajustes. Foco, tamanhos de controles, estados indisponíveis, badges e alinhamento numérico padronizados.
+- Cabeçalhos mais compactos, sem frases genéricas de preenchimento; rótulos, validações e avisos necessários permanecem.
+- Diálogos e barras acompanham a área visível quando o teclado abre; espaço reservado no conteúdo e respeito à navegação inferior e à área segura.
+
+### Técnico
+- Componente visual reutilizável, sem novas consultas ou chamadas ao Supabase. Traduções pt/en/es e regressões de rolagem, envio nativo, limpeza dos observadores e geometria do teclado.
+
 ## [2.8.1] - 2026-11-28
 
 ### Corrigido

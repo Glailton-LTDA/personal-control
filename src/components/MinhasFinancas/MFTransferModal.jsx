@@ -250,9 +250,7 @@ export default function MFTransferModal({
               <h3 id="mf-transfer-title" style={{ margin: 0, fontSize: '1.2rem', fontWeight: 800 }}>
                 {t('minhasfinancas.transfer_title')}
               </h3>
-              <p style={{ margin: '0.2rem 0 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                {t('minhasfinancas.transfer_desc')}
-              </p>
+
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label={t('common.close')}>

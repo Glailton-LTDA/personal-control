@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useState } from "react";
 import {
   ArrowLeft,
@@ -257,7 +258,7 @@ export default function TreatmentDetail({
             {medication.dose} · {scheduleLabel(schedule, t)}
           </p>
         </div>
-        <div className="health-actions">
+        <ActionBar context="page" className="health-actions" busy={busy}>
           {medication.status !== "finished" && (
             <>
               <button
@@ -319,7 +320,7 @@ export default function TreatmentDetail({
             <Edit size={18} />
             {t("health.edit_treatment")}
           </button>
-        </div>
+        </ActionBar>
       </header>
       {error && !recording && !stateAction && (
         <p role="alert" className="health-error">

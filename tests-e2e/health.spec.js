@@ -524,13 +524,15 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     const heading = header.getByRole('heading', { name: 'Medicamento de teste', exact: true });
     const title = await heading.boundingBox();
     const fontSize = await heading.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
-    const actions = await header.locator('.health-actions').boundingBox();
+    const actionBar = page.locator('.action-bar[data-context=page]');
+    await expect(actionBar).toBeVisible();
+    const actions = await actionBar.boundingBox();
     expect(identity.width).toBeGreaterThanOrEqual(Math.min(280, width - 64));
     expect(title.height).toBeLessThanOrEqual(fontSize * 3);
     if (width === 768 || width === 1024) {
       expect(actions.y).toBeGreaterThanOrEqual(identity.y + identity.height);
     }
-    for (const button of await header.getByRole('button').all()) {
+    for (const button of await actionBar.getByRole('button').all()) {
       const box = await button.boundingBox();
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.x).toBeGreaterThanOrEqual(0);

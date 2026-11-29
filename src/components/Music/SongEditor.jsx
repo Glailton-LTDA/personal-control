@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useState, useEffect } from 'react';
 import { ChevronLeft, Save, FileText, Upload, Link, ExternalLink, Loader2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -283,20 +284,19 @@ export default function SongEditor({ user, initialData = null, onClose, onSaved 
             <h2 style={{ fontSize: '1.5rem', fontWeight: 900, margin: 0, color: 'var(--text-main)' }}>
               {initialData ? t('music.edit_music_title') : t('music.new_music_title')}
             </h2>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', margin: 0 }}>
-              {initialData ? `Editando: ${initialData.title}` : 'Preencha os metadados e digite a cifra da sua música.'}
-            </p>
+
           </div>
         </div>
 
         <div className="song-editor-actions">
+          <ActionBar context="page" busy={saving}>
           <button type="button" className="btn-secondary" onClick={onClose} disabled={saving} style={{ padding: '0.6rem 1.5rem', borderRadius: '8px', fontSize: '0.85rem' }}>
             {t('music.cancel')}
           </button>
           <button type="button" className="btn-primary" onClick={handleSave} disabled={saving} style={{ padding: '0.6rem 1.5rem', borderRadius: '8px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
             <span>{t('music.save_song')}</span>
-          </button>
+          </button></ActionBar>
         </div>
       </div>
 

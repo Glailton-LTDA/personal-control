@@ -2224,6 +2224,7 @@ i18n
             reset_password_btn: 'Redefinir senha'
           },
           common: {
+            actions: 'Ações do registro',
             close: 'Fechar',
             save: 'Salvar',
             save_changes: 'Salvar Alterações',
@@ -4481,6 +4482,7 @@ i18n
             reset_password_btn: 'Reset password'
           },
           common: {
+            actions: 'Record actions',
             close: 'Close',
             save: 'Save',
             save_changes: 'Save Changes',
@@ -6665,6 +6667,7 @@ i18n
             reset_password_btn: 'Restablecer contraseña'
           },
           common: {
+            actions: 'Acciones del registro',
             close: 'Cerrar',
             save: 'Guardar',
             save_changes: 'Guardar Cambios',

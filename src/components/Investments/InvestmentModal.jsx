@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useState, useEffect, useCallback } from 'react';
 import { AnimatePresence, motion as Motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -172,9 +173,6 @@ export default function InvestmentModal({ isOpen, onClose, onRefresh, user, init
               <h3 style={{ fontSize: '1.5rem', fontWeight: 800, letterSpacing: '-0.02em' }}>
                 {t(initialData ? 'investments.edit_record' : 'investments.new_record')}
               </h3>
-              <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                {t('investments.modal_desc')}
-              </p>
             </div>
             <button type="button" aria-label={t('common.close')} className="action-btn" onClick={onClose}>
               <X size={24} />
@@ -381,12 +379,12 @@ export default function InvestmentModal({ isOpen, onClose, onRefresh, user, init
                 </span>
               </Motion.div>
 
-              <div className="modal-footer investment-record-footer" style={{ display: 'flex', gap: '1.25rem', marginTop: '1rem' }}>
+              <ActionBar className="investment-record-footer">
                 <button type="button" className="btn-cancel" onClick={onClose} style={{ flex: 1, padding: '1rem' }}>{t('investments.cancel')}</button>
                 <button type="submit" className="btn-primary" style={{ flex: 2, padding: '1rem', justifyContent: 'center' }}>
                   <Save size={20} /> {t(initialData ? 'investments.save_changes' : 'investments.create_record')}
                 </button>
-              </div>
+              </ActionBar>
             </div>
           </form>
         </Motion.div>

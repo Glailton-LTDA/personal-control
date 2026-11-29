@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { formatDate } from '../../lib/utils';
@@ -188,7 +189,7 @@ export default function TripsSettings({ user, refreshKey, onEditTrip, onAddTrip,
             }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: isMobile ? '1.25rem' : '1.5rem', fontWeight: '800' }}>{t('trips.manage_trips')}</h3>
-                <p style={{ margin: '0.25rem 0 0 0', opacity: 0.5, fontSize: '0.9rem' }}>{t('trips.manage_trips_desc')}</p>
+
               </div>
               <button 
                 className="btn" 
@@ -324,7 +325,7 @@ export default function TripsSettings({ user, refreshKey, onEditTrip, onAddTrip,
             }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: isMobile ? '1.25rem' : '1.5rem', fontWeight: '800' }}>{t('trips.categories_title')}</h3>
-                <p style={{ margin: '0.25rem 0 0 0', opacity: 0.5, fontSize: '0.9rem' }}>{t('trips.categories_desc')}</p>
+
               </div>
               <button 
                 className="btn" 
@@ -381,7 +382,7 @@ export default function TripsSettings({ user, refreshKey, onEditTrip, onAddTrip,
             }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: isMobile ? '1.25rem' : '1.5rem', fontWeight: '800' }}>{t('trips.shares_title')}</h3>
-                <p style={{ margin: '0.25rem 0 0 0', opacity: 0.5, fontSize: '0.9rem' }}>{t('trips.shares_desc')}</p>
+
               </div>
               <button 
                 className="btn" 
@@ -472,10 +473,10 @@ export default function TripsSettings({ user, refreshKey, onEditTrip, onAddTrip,
   );
 }
 
-function BaseModal({ title, subtitle, icon: Icon, onClose, children }) {
+function BaseModal({ title, icon: Icon, onClose, children }) {
   return (
     <div className="modal-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(8px)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
-      <div className="glass-card fade-in" style={{ 
+      <div className="glass-card fade-in modal-content pc-scroll-dialog" style={{
         width: '100%', 
         maxWidth: '600px', 
         maxHeight: '90vh', 
@@ -493,7 +494,6 @@ function BaseModal({ title, subtitle, icon: Icon, onClose, children }) {
             {Icon && <div style={{ background: 'var(--primary)', padding: '0.5rem', borderRadius: '10px', display: 'flex' }}><Icon size={20} color="white" /></div>}
             {title}
           </h2>
-          {subtitle && <p style={{ margin: '0.5rem 0 0 0', color: 'var(--text-muted)', fontSize: '0.95rem' }}>{subtitle}</p>}
           <button className="icon-btn" onClick={onClose} style={{ position: 'absolute', top: '1.5rem', right: '1.5rem', padding: '0.5rem', color: 'var(--text-muted)' }}><X size={24} /></button>
         </div>
         
@@ -524,7 +524,7 @@ function CategoryModal({ user, category, onClose, onSave }) {
   }
 
   return (
-    <BaseModal title={category ? t('trips.edit_category') : t('trips.new_category')} subtitle={t('trips.categories_desc')} icon={Tag} onClose={onClose}>
+    <BaseModal title={category ? t('trips.edit_category') : t('trips.new_category')} icon={Tag} onClose={onClose}>
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
         <div>
           <label className="modal-label" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.75rem', fontSize: '0.9rem', fontWeight: '600', opacity: 0.7 }}><Tag size={16} /> {t('trips.category_name')}</label>
@@ -534,9 +534,9 @@ function CategoryModal({ user, category, onClose, onSave }) {
             value={name} onChange={e => setName(e.target.value)} placeholder={t('trips.category_placeholder')} 
           />
         </div>
-        <button type="submit" className="btn" style={{ width: '100%', padding: '1.25rem', background: 'var(--primary)', color: 'white', fontWeight: '700', fontSize: '1rem', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', border: 'none', cursor: 'pointer', boxShadow: '0 10px 20px -5px rgba(99,102,241,0.5)' }}>
+        <ActionBar><button type="submit" className="btn" style={{ width: '100%', padding: '1.25rem', background: 'var(--primary)', color: 'white', fontWeight: '700', fontSize: '1rem', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', border: 'none', cursor: 'pointer', boxShadow: '0 10px 20px -5px rgba(99,102,241,0.5)' }}>
           <Save size={20} /> {t('trips.save_category')}
-        </button>
+        </button></ActionBar>
       </form>
     </BaseModal>
   );
@@ -575,7 +575,7 @@ function ShareModal({ user, trips, onClose, onSave }) {
   }
 
   return (
-    <BaseModal title={t('trips.shares_title')} subtitle={t('trips.shares_desc')} icon={Users} onClose={onClose}>
+    <BaseModal title={t('trips.shares_title')} icon={Users} onClose={onClose}>
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
         <div>
           <label className="modal-label" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.75rem', fontSize: '0.9rem', fontWeight: '600', opacity: 0.7 }}><Plane size={16} /> {t('trips.select_trip_share')}</label>
@@ -596,14 +596,14 @@ function ShareModal({ user, trips, onClose, onSave }) {
             value={email} onChange={e => setEmail(e.target.value)} placeholder={t('trips.email_placeholder')} 
           />
         </div>
-        <button 
+        <ActionBar><button
           type="submit" 
           disabled={isSharing}
           className="btn" 
           style={{ width: '100%', padding: '1.25rem', background: 'var(--primary)', color: 'white', fontWeight: '700', fontSize: '1rem', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', border: 'none', cursor: 'pointer', boxShadow: '0 10px 20px -5px rgba(99, 102, 241, 0.5)' }}
         >
           <Users size={20} /> {isSharing ? t('trips.sharing_btn') : t('trips.confirm_share')}
-        </button>
+        </button></ActionBar>
       </form>
     </BaseModal>
   );

@@ -205,7 +205,7 @@ export default function InvestmentDashboard({ user, showValues = true, onToggleV
           </div>
           <div>
             <h3 data-testid="investment-dashboard-main-title" style={{ fontSize: '1.1rem', fontWeight: 900, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('investments.dashboard_title')}</h3>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', fontWeight: 500, margin: 0 }}>{t('investments.dashboard_desc')}</p>
+
           </div>
         </div>
         

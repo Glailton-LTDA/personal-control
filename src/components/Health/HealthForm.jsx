@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useId, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -339,7 +340,7 @@ export default function HealthForm({
             {t(`health.${error}`)}
           </p>
         )}
-        <footer className="health-actions">
+        <ActionBar className="health-actions" busy={busy}>
           <button
             type="button"
             disabled={busy}
@@ -354,7 +355,7 @@ export default function HealthForm({
           >
             {t(busy ? 'health.loading' : 'health.save')}
           </button>
-        </footer>
+        </ActionBar>
       </form>
     </HealthModal>
   );

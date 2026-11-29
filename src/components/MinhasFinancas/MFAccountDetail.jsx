@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -1096,6 +1097,7 @@ export default function MFAccountDetail({
         <div className="mf-det-subhead-month">
           <MFMonthNav monthKey={monthKey} onChange={onChangeMonth} />
         </div>
+        <ActionBar context="page">
         <MFAddMenu
           items={addItems}
           onSelect={handleAdd}
@@ -1166,6 +1168,7 @@ export default function MFAccountDetail({
             },
           ]}
         />
+        </ActionBar>
       </div>
 
       {/* Abas mobile: Transações primeiro; no desktop ficam ocultas */}

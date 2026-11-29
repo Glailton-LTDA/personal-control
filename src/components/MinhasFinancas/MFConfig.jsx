@@ -351,9 +351,7 @@ export default function MFConfig({ user }) {
         <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>
           {t('nav.sub.minhasfinancas.settings')}
         </h2>
-        <p style={{ margin: '0.15rem 0 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-          {t('minhasfinancas.settings_desc')}
-        </p>
+
       </div>
     </div>
   );
