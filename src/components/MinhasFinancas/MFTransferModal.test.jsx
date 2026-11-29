@@ -102,6 +102,54 @@ describe('MFTransferModal — transferência recorrente (Fase D)', () => {
     localStorage.removeItem(MF_DEFAULT_TRANSFER_KEY);
   });
 
+  it('inverte as contas, atualiza a descrição automática e salva no sentido escolhido', async () => {
+    renderModal();
+    fillAmount('4500');
+    fireEvent.click(screen.getByRole('button', { name: 'minhasfinancas.transfer_swap_accounts' }));
+    expect(screen.getByTestId('mf-transfer-from')).toHaveTextContent('Itaú');
+    expect(screen.getByTestId('mf-transfer-to')).toHaveTextContent('Nubank');
+    expect(screen.getByTestId('mf-transfer-description')).toHaveValue('minhasfinancas.transfer_default Nubank');
+    expect(screen.getByTestId('mf-transfer-amount')).toHaveValue('45,00');
+    fireEvent.click(screen.getByTestId('mf-transfer-confirm'));
+    const { supabase } = await import('../../lib/supabase');
+    const chain = supabase.from('mf_transactions');
+    await waitFor(() => expect(chain.insert).toHaveBeenCalledTimes(1));
+    expect(chain.insert.mock.calls[0][0]).toMatchObject({
+      account_id: 'acc-2', transfer_account_id: 'acc-1', amount: 45,
+      description: 'minhasfinancas.transfer_default Nubank',
+    });
+  });
+
+  it('inverte duas vezes sem enviar nem perder valor, data, descrição e recorrência', async () => {
+    renderModal();
+    fillAmount('12345');
+    fireEvent.change(screen.getByTestId('mf-transfer-description'), { target: { value: 'Reserva pessoal' } });
+    fireEvent.change(screen.getByTestId('mf-transfer-form').querySelector('input[type=date]'), { target: { value: '2027-02-10' } });
+    fireEvent.click(screen.getByTestId('mf-transfer-auto-settle'));
+    fireEvent.click(screen.getByTestId('mf-transfer-repeat-fixed'));
+    const { supabase } = await import('../../lib/supabase');
+    const callsBefore = supabase.from.mock.calls.length;
+    const swap = screen.getByTestId('mf-transfer-swap');
+    fireEvent.click(swap);
+    expect(screen.getByTestId('mf-transfer-description')).toHaveValue('Reserva pessoal');
+    fireEvent.click(swap);
+    expect(screen.getByTestId('mf-transfer-from')).toHaveTextContent('Nubank');
+    expect(screen.getByTestId('mf-transfer-to')).toHaveTextContent('Itaú');
+    expect(screen.getByTestId('mf-transfer-amount')).toHaveValue('123,45');
+    expect(screen.getByTestId('mf-transfer-form').querySelector('input[type=date]')).toHaveValue('2027-02-10');
+    expect(screen.getByTestId('mf-transfer-auto-settle')).toBeChecked();
+    expect(screen.getByTestId('mf-transfer-repeat-fixed')).toHaveAttribute('aria-pressed', 'true');
+    expect(supabase.from).toHaveBeenCalledTimes(callsBefore);
+  });
+
+  it('desabilita inverter quando não há destino da mesma moeda', () => {
+    renderModal({ accounts: [accounts[0], { id: 'usd', name: 'Dólares', currency: 'USD' }] });
+    const swap = screen.getByTestId('mf-transfer-swap');
+    expect(swap).toBeDisabled();
+    fireEvent.click(swap);
+    expect(screen.getByTestId('mf-transfer-from')).toHaveTextContent('Nubank');
+  });
+
   it('avulsa continua igual (sem parcelas)', async () => {
     renderModal();
     fillAmount('300,00');
