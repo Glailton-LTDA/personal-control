@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useState, useEffect } from 'react';
 import { X, Save, Calendar, Tag, DollarSign, User, CheckCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -194,11 +195,10 @@ export default function TransactionModal({ isOpen, onClose, user, initialData = 
             </div>
           </div>
 
-          <div style={{ marginTop: '2rem' }}>
+          <ActionBar busy={loading}>
             <button disabled={loading} className="btn-primary" style={{ width: '100%', height: '3.5rem' }}>
               {loading ? t('common.processing', 'Processando...') : <><Save size={22} /> {initialData ? t('finances.update_data', 'Atualizar Dados') : t('finances.save_transaction', 'Salvar Lançamento')}</>}
-            </button>
-          </div>
+            </button></ActionBar>
         </form>
       </div>
     </div>

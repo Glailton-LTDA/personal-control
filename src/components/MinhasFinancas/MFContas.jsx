@@ -1890,7 +1890,7 @@ export default function MFContas({
             </span>
             <div>
               <h2>{t('nav.sub.minhasfinancas.accounts')}</h2>
-              <p>{t('minhasfinancas.accounts_desc')}</p>
+
             </div>
           </div>
           <div className="mf-accounts-head-actions">

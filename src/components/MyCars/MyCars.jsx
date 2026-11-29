@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -583,18 +584,14 @@ function CarSummary({ car, maintenance, services, insights, onEdit, onDelete, on
               </div>
             </div>
             
-            <div style={{ display: 'flex', gap: '0.75rem' }}>
-              {isOwner && (
-                <>
+            {isOwner && (<ActionBar context="page">
                   <button className="action-btn" onClick={onEdit} title={t('cars.edit_action')}><Edit2 size={18} /></button>
                   <button className="action-btn" onClick={onShare} title={t('common.share', 'Compartilhar')}><Share2 size={18} /></button>
                   <button className="action-btn" onClick={onArchive} title={car.is_hidden ? t('cars.admin.restore') : t('common.archive', 'Arquivar')}>
                     {car.is_hidden ? <Eye size={18} /> : <EyeOff size={18} />}
                   </button>
                   <button className="action-btn danger" onClick={onDelete} title={t('common.delete', 'Excluir')}><Trash2 size={18} /></button>
-                </>
-              )}
-            </div>
+                </ActionBar>)}
           </div>
 
           <div style={{ background: 'var(--card-action-bg)', padding: '1.25rem', borderRadius: '16px', border: '1px solid var(--glass-border)' }}>

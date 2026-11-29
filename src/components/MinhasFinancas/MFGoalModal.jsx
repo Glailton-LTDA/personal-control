@@ -157,15 +157,7 @@ export default function MFGoalModal({ isOpen, onClose, goal = null, user }) {
                     : "minhasfinancas.gl_title_new",
                 )}
               </h3>
-              <p
-                style={{
-                  margin: "0.2rem 0 0",
-                  fontSize: "0.85rem",
-                  color: "var(--text-muted)",
-                }}
-              >
-                {t("minhasfinancas.gl_form_desc")}
-              </p>
+
             </div>
           </div>
           <button

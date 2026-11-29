@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { 
@@ -1570,7 +1571,7 @@ export default function MarkdownNotes({ user, refreshKey }) {
       {/* Share Notes Modal Overlay */}
       <AnimatePresence>
         {isShareModalOpen && (
-          <div style={{ 
+          <div className="modal-overlay" style={{
             position: 'fixed', 
             inset: 0, 
             display: 'flex', 
@@ -1582,7 +1583,7 @@ export default function MarkdownNotes({ user, refreshKey }) {
             backdropFilter: 'blur(4px)',
             overflowY: 'auto'
           }}>
-            <Motion.div 
+            <Motion.div className="modal-content" role="dialog" aria-modal="true" aria-labelledby="notes-block-share-title"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
@@ -1598,8 +1599,8 @@ export default function MarkdownNotes({ user, refreshKey }) {
                 margin: 'auto'
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-                <h3 style={{ margin: 0, color: 'var(--text-main)', fontWeight: 800 }}>{t('lists.notes_view.share_notes', 'Compartilhar Bloco de Notas')}</h3>
+              <div className="record-dialog-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                <h3 id="notes-block-share-title" style={{ margin: 0, color: 'var(--text-main)', fontWeight: 800 }}>{t('lists.notes_view.share_notes', 'Compartilhar Bloco de Notas')}</h3>
                 <button onClick={() => setIsShareModalOpen(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={20} /></button>
               </div>
 
@@ -1628,9 +1629,9 @@ export default function MarkdownNotes({ user, refreshKey }) {
                     <option value="WRITE">{t('lists.notes_view.read_write', 'Pode Editar')}</option>
                   </select>
                 </div>
-                <button type="submit" disabled={sharingLoading} className="btn-primary" style={{ padding: '0.75rem', borderRadius: '10px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <ActionBar><button type="submit" disabled={sharingLoading} className="btn-primary" style={{ padding: '0.75rem', borderRadius: '10px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   {sharingLoading ? <Loader2 className="animate-spin" size={18} /> : t('lists.share', 'Compartilhar')}
-                </button>
+                </button></ActionBar>
               </form>
 
               {activeShares.length > 0 && (
@@ -1657,7 +1658,7 @@ export default function MarkdownNotes({ user, refreshKey }) {
       {/* Share Note Modal Overlay */}
       <AnimatePresence>
         {isNoteShareModalOpen && (
-          <div style={{ 
+          <div className="modal-overlay" style={{
             position: 'fixed', 
             inset: 0, 
             display: 'flex', 
@@ -1669,7 +1670,7 @@ export default function MarkdownNotes({ user, refreshKey }) {
             backdropFilter: 'blur(4px)',
             overflowY: 'auto'
           }}>
-            <Motion.div 
+            <Motion.div className="modal-content" role="dialog" aria-modal="true" aria-labelledby="notes-record-share-title"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
@@ -1685,8 +1686,8 @@ export default function MarkdownNotes({ user, refreshKey }) {
                 margin: 'auto'
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-                <h3 style={{ margin: 0, color: 'var(--text-main)', fontWeight: 800 }}>{t('lists.notes_view.share_note_title')}</h3>
+              <div className="record-dialog-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                <h3 id="notes-record-share-title" style={{ margin: 0, color: 'var(--text-main)', fontWeight: 800 }}>{t('lists.notes_view.share_note_title')}</h3>
                 <button onClick={() => setIsNoteShareModalOpen(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={20} /></button>
               </div>
 
@@ -1715,9 +1716,9 @@ export default function MarkdownNotes({ user, refreshKey }) {
                     <option value="WRITE">{t('lists.notes_view.read_write', 'Pode Editar')}</option>
                   </select>
                 </div>
-                <button type="submit" disabled={noteSharingLoading} className="btn-primary" style={{ padding: '0.75rem', borderRadius: '10px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <ActionBar><button type="submit" disabled={noteSharingLoading} className="btn-primary" style={{ padding: '0.75rem', borderRadius: '10px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   {noteSharingLoading ? <Loader2 className="animate-spin" size={18} /> : t('lists.share', 'Compartilhar')}
-                </button>
+                </button></ActionBar>
               </form>
 
               {activeNoteShares.length > 0 && (

@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import { goalAccountIds as linkedGoalAccountIds } from '../../lib/goalAccounts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -284,7 +285,7 @@ export default function MFGoalDetail({
         onClick={(event) => event.stopPropagation()}
         style={{ maxWidth: 620, width: '100%' }}
       >
-        <div
+        <div className="record-dialog-header"
           style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -664,7 +665,7 @@ export default function MFGoalDetail({
                     data-testid="mf-goal-detail-notes"
                   />
                 </div>
-                <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.6rem' }}>
+                <ActionBar busy={saving}>
                   <button
                     type="button"
                     className="btn-cancel"
@@ -685,7 +686,7 @@ export default function MFGoalDetail({
                   >
                     {saving ? '…' : t('minhasfinancas.save')}
                   </button>
-                </div>
+                </ActionBar>
               </form>
             )}
 

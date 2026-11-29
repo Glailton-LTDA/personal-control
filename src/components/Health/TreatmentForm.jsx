@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useMemo, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -525,7 +526,7 @@ export default function TreatmentForm({ userId, record, onClose, onSaved }) {
             {t(`health.${error}`, { defaultValue: t("health.error") })}
           </p>
         )}
-        <footer className="health-actions">
+        <ActionBar className="health-actions" busy={save.isPending}>
           <button
             type="button"
             className="btn-secondary"
@@ -537,7 +538,7 @@ export default function TreatmentForm({ userId, record, onClose, onSaved }) {
           <button className="btn-primary" disabled={save.isPending}>
             {t(save.isPending ? "health.loading" : "health.save")}
           </button>
-        </footer>
+        </ActionBar>
       </form>
     </HealthModal>
   );
