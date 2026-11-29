@@ -39,7 +39,15 @@ A matriz cobre rotas principais e os formulários descritos, sem pretender cobri
 
 ## Validação local
 
-- Lint e build aprovados; 172 arquivos e 2.078 testes unitários aprovados.
-- Cobertura global: linhas 84,92%, instruções 82,79%, funções 79,96% e branches 76,96%. O verificador de cobertura do diff também passou (branches 75%; demais métricas sem novos trechos executáveis mapeados).
-- Chromium: 14 cenários aprovados na matriz principal e o cenário de viagens aprovado após corrigir a espera da animação no próprio teste. Total de 128 verificações de rotas, seis cenários de formulários e um cenário de ações do formulário de viagens.
+- Lint e build aprovados; 172 arquivos e 2.081 testes unitários aprovados.
+- Cobertura global: linhas 84,88%, instruções 82,76%, funções 79,92% e branches 76,94%. O verificador de cobertura do diff também passou (branches 83,33%; linhas, instruções e funções 100%).
+- Chromium: os 15 cenários iniciais foram validados; o complemento passou nos seis cenários de transferência, incluindo a verificação de sobreposição do botão flutuante. Total de 128 verificações de rotas, seis cenários de formulários, um cenário de ações de viagens e seis cenários de transferências.
 - Revisão do diff e Gitleaks sem ocorrências de segredos. Resultado de WebKit deve ser consultado no CI do PR.
+
+## Complemento — transferências
+
+O diálogo de transferências passa a usar colunas que respeitam a largura disponível, inclusive com nomes longos. Em telas estreitas, origem e destino se empilham; o botão entre as contas inverte os dois valores sem enviar o formulário, preservando valor, data, descrição manual, efetivação automática e recorrência. A descrição automática acompanha o novo destino. Sem destino da mesma moeda, a inversão fica indisponível; durante o envio o botão também fica desabilitado.
+
+O botão flutuante de novo lançamento permanece abaixo dos diálogos, sem cobrir a confirmação. A regressão também verifica o recebimento de cliques na borda do botão de confirmação.
+
+A inversão usa o estado local e não dispara consultas. Foram acrescentadas regressões unitárias de inversão, reversão, payload, preservação de campos e moedas incompatíveis, além de seis cenários de navegador em 320, 600 e 768 px, nos temas claro e escuro. O CI repete os cenários em WebKit móvel.

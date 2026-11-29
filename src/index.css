@@ -4723,3 +4723,59 @@ select.glass-input {
     padding: 1rem !important;
   }
 }
+
+/* Transfer controls must fit their grid tracks, including long account names. */
+.mf-transfer-dialog {
+  min-width: 0;
+}
+.mf-transfer-accounts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem;
+}
+.mf-transfer-accounts > *,
+.mf-transfer-dialog .glass-input {
+  min-width: 0;
+  max-width: 100%;
+}
+.mf-transfer-swap {
+  margin-top: 1.5rem;
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+}
+.mf-transfer-dialog .modal-footer {
+  flex-wrap: wrap;
+}
+.mf-transfer-dialog .modal-footer button {
+  min-width: 0;
+  min-height: 44px;
+  white-space: normal;
+}
+@media (max-width: 600px) {
+  .mf-transfer-dialog {
+    padding: 1rem !important;
+  }
+  .mf-transfer-accounts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .mf-transfer-accounts .input-group {
+    margin-bottom: 0;
+  }
+  .mf-transfer-swap {
+    margin: 0 auto;
+  }
+  .mf-transfer-swap svg {
+    transform: rotate(90deg);
+  }
+  .mf-transfer-dialog input:not([type="checkbox"]) {
+    font-size: 1rem;
+  }
+}
+
+.mf-transfer-swap:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

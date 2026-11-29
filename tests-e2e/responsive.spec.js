@@ -130,17 +130,87 @@ test.describe('PC-002 responsive layouts', { tag: '@responsive' }, () => {
     const nav = await page.locator('.bottom-nav').boundingBox(),
       bar = await actions.boundingBox();
     expect(bar.y + bar.height).toBeLessThanOrEqual(nav.y);
-    await actions
-      .locator('button[type=submit]')
-      .click({ trial: true });
+    await actions.locator('button[type=submit]').click({ trial: true });
     const title = page.locator('.trip-form input[required]').first();
     const color = await title.evaluate((el) => getComputedStyle(el).color);
     expect(color).not.toBe('rgb(255, 255, 255)');
-    await page
-      .locator('.trip-form')
-      .screenshot({
-        path: 'test-results/pc002-trip-form-mobile-light.png',
-        animations: 'disabled',
-      });
+    await page.locator('.trip-form').screenshot({
+      path: 'test-results/pc002-trip-form-mobile-light.png',
+      animations: 'disabled',
+    });
   });
+  for (const width of [320, 600, 768])
+    for (const theme of ['light', 'dark']) {
+      test(`transfer fits ${width}px in ${theme} and swaps accounts`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 760 });
+        const tables = await mockResponsiveApp(page, { theme });
+        tables.mf_accounts.push({
+          ...tables.mf_accounts[0],
+          id: 'second',
+          name: 'Mercado Pago — Conta para planejamento de despesas da família',
+        });
+        await loginResponsive(page);
+        await page.goto('/minhasfinancas/transactions');
+        await page
+          .locator('[data-testid=mf-new-tx], [data-testid=mf-new-tx-fab]')
+          .click();
+        await page.getByTestId('mf-add-opt-transfer').click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        const card = page.locator('.mf-transfer-dialog');
+        expect(
+          await card.evaluate((el) => el.scrollWidth - el.clientWidth)
+        ).toBeLessThanOrEqual(2);
+        for (const control of await dialog.locator('button,input').all()) {
+          const rect = await control.boundingBox();
+          expect(rect.x).toBeGreaterThanOrEqual(0);
+          expect(rect.x + rect.width).toBeLessThanOrEqual(width + 1);
+        }
+        await page.getByTestId('mf-transfer-amount').fill('4500');
+        await page
+          .getByRole('button', { name: 'Inverter contas de origem e destino' })
+          .click();
+        await expect(page.getByTestId('mf-transfer-from')).toContainText(
+          tables.mf_accounts[1].name
+        );
+        await expect(page.getByTestId('mf-transfer-to')).toContainText(
+          tables.mf_accounts[0].name
+        );
+        await expect(page.getByTestId('mf-transfer-description')).toHaveValue(
+          `Transferência ${tables.mf_accounts[0].name}`
+        );
+        await expect(page.getByTestId('mf-transfer-amount')).toHaveValue(
+          '45,00'
+        );
+        await page.getByTestId('mf-transfer-to').click();
+        const option = page.getByTestId('mf-transfer-to-option-account');
+        await expect(option).toBeVisible();
+        const bounds = await option.boundingBox();
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 1);
+        await option.click();
+        await page.getByTestId('mf-transfer-confirm').scrollIntoViewIfNeeded();
+        await page.getByTestId('mf-transfer-confirm').click({ trial: true });
+        const submitBounds = await page
+          .getByTestId('mf-transfer-confirm')
+          .boundingBox();
+        expect(
+          await page.evaluate(
+            ({ x, y }) =>
+              Boolean(
+                document.elementFromPoint(x, y)?.closest('.mf-transfer-dialog')
+              ),
+            {
+              x: submitBounds.x + submitBounds.width - 12,
+              y: submitBounds.y + submitBounds.height / 2,
+            }
+          )
+        ).toBe(true);
+        await page.screenshot({
+          path: `test-results/pc002-transfer-${width}-${theme}.png`,
+        });
+      });
+    }
 });
