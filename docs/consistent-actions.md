@@ -64,5 +64,5 @@ Os testes usam contas e registros sintéticos com respostas de rede simuladas. N
 - Lint e build aprovados.
 - 174 arquivos e 2.088 testes unitários aprovados na coleta global; 88 testes adicionais dos fluxos ajustados no fechamento também passaram.
 - Cobertura global: linhas 84,96%, instruções 82,84%, funções 80,01%, branches 76,98%. O verificador do diff passou com 100% nas quatro métricas.
-- 31 cenários em Chromium aprovados: dez de ações persistentes e 21 da matriz de responsividade. A simulação do teclado verificou que o redimensionamento não dispara requisições de dados.
+- 31 cenários em Chromium aprovados: dez de ações persistentes e 21 da matriz de responsividade. Outros cinco cenários completos de tratamento, doses e calendário passaram em 320, 390, 768, 1024 e 1440 px. A simulação do teclado verificou que o redimensionamento não dispara requisições de dados.
 - O CI valida o commit enviado em Chromium e WebKit. WebKit não está disponível localmente neste ambiente.
