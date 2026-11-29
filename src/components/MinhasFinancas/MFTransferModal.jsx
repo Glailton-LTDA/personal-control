@@ -226,7 +226,7 @@ export default function MFTransferModal({
 
   return createPortal(
     <div className="modal-overlay" data-testid="mf-transfer-modal" onClick={onClose}>
-      <div className="glass-card modal-content" onClick={(event) => event.stopPropagation()}>
+      <div className="glass-card modal-content mf-transfer-dialog" role="dialog" aria-modal="true" aria-labelledby="mf-transfer-title" onClick={(event) => event.stopPropagation()}>
         <div
           style={{
             display: 'flex',
@@ -247,7 +247,7 @@ export default function MFTransferModal({
               <ArrowLeftRight size={22} />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 800 }}>
+              <h3 id="mf-transfer-title" style={{ margin: 0, fontSize: '1.2rem', fontWeight: 800 }}>
                 {t('minhasfinancas.transfer_title')}
               </h3>
               <p style={{ margin: '0.2rem 0 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
@@ -255,7 +255,7 @@ export default function MFTransferModal({
               </p>
             </div>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={t('common.close')}>
             <X size={22} />
           </button>
         </div>
@@ -266,7 +266,7 @@ export default function MFTransferModal({
           </p>
         ) : (
           <form onSubmit={handleSubmit} data-testid="mf-transfer-form">
-            <div className="form-grid">
+            <div className="mf-transfer-accounts">
               <div className="input-group">
                 <label>{t('minhasfinancas.transfer_from')}</label>
                 <MFSelect
@@ -282,6 +282,17 @@ export default function MFTransferModal({
                   }))}
                 />
               </div>
+              <button
+                type="button"
+                className="icon-btn mf-transfer-swap"
+                data-testid="mf-transfer-swap"
+                aria-label={t('minhasfinancas.transfer_swap_accounts')}
+                title={t('minhasfinancas.transfer_swap_accounts')}
+                disabled={saving || !destinationOptions.some((account) => account.id === form.to)}
+                onClick={() => setForm((prev) => ({ ...prev, from: prev.to, to: prev.from }))}
+              >
+                <ArrowLeftRight size={20} aria-hidden="true" />
+              </button>
               <div className="input-group">
                 <label>{t('minhasfinancas.transfer_to')}</label>
                 <MFSelect

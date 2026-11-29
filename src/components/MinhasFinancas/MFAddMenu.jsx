@@ -12,7 +12,7 @@ const FAB_STYLE = {
   width: 56,
   height: 56,
   borderRadius: 999,
-  zIndex: 1200,
+  zIndex: 900, // Keep the trigger below modal overlays (1000).
   padding: 0,
   display: 'inline-flex',
   alignItems: 'center',

@@ -1200,6 +1200,7 @@ i18n
             delete_account_confirm: 'Excluir a conta "{{name}}"?',
             transfer: 'Transferir',
             transfer_title: 'Nova transferência',
+            transfer_swap_accounts: 'Inverter contas de origem e destino',
             transfer_desc: 'Transfira valores entre suas contas',
             transfer_need_accounts: 'Cadastre ao menos duas contas para fazer transferências.',
             transfer_from: 'De (conta de origem)',
@@ -2223,6 +2224,7 @@ i18n
             reset_password_btn: 'Redefinir senha'
           },
           common: {
+            close: 'Fechar',
             save: 'Salvar',
             save_changes: 'Salvar Alterações',
             cancel: 'Cancelar',
@@ -3456,6 +3458,7 @@ i18n
             delete_account_confirm: 'Delete the account "{{name}}"?',
             transfer: 'Transfer',
             transfer_title: 'New transfer',
+            transfer_swap_accounts: 'Swap source and destination accounts',
             transfer_desc: 'Move money between your accounts',
             transfer_need_accounts: 'Create at least two accounts to make transfers.',
             transfer_from: 'From (source account)',
@@ -4478,6 +4481,7 @@ i18n
             reset_password_btn: 'Reset password'
           },
           common: {
+            close: 'Close',
             save: 'Save',
             save_changes: 'Save Changes',
             cancel: 'Cancel',
@@ -5716,6 +5720,7 @@ i18n
             delete_account_confirm: '¿Eliminar la cuenta "{{name}}"?',
             transfer: 'Transferir',
             transfer_title: 'Nueva transferencia',
+            transfer_swap_accounts: 'Intercambiar cuentas de origen y destino',
             transfer_desc: 'Transfiera dinero entre sus cuentas',
             transfer_need_accounts: 'Cree al menos dos cuentas para hacer transferencias.',
             transfer_from: 'De (cuenta de origen)',
@@ -6660,6 +6665,7 @@ i18n
             reset_password_btn: 'Restablecer contraseña'
           },
           common: {
+            close: 'Cerrar',
             save: 'Guardar',
             save_changes: 'Guardar Cambios',
             cancel: 'Cancelar',
