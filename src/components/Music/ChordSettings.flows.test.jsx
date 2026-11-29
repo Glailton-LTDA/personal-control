@@ -139,7 +139,7 @@ it("switches variations, searches names and cancels edit", async () => {
     { target: { value: "C" } },
   );
   fireEvent.click(screen.getByTitle("Editar"));
-  fireEvent.click(screen.getByText("Cancelar"));
+  fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
   expect(
     screen.queryByPlaceholderText("Ex: D9/F# ou C"),
   ).not.toBeInTheDocument();

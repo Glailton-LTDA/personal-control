@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import { goalAccountIds as linkedGoalAccountIds, goalBalanceKnown, goalLinkedBalance } from '../../lib/goalAccounts';
 import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -591,7 +592,7 @@ export default function MFObjetivos({ user, showValues = true }) {
                 />
               </div>
 
-              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1rem' }}>
+              <ActionBar>
                 <button
                   type="button"
                   className="btn-cancel"
@@ -608,7 +609,7 @@ export default function MFObjetivos({ user, showValues = true }) {
                 >
                   {t('minhasfinancas.save')}
                 </button>
-              </div>
+              </ActionBar>
             </form>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOfflineCreateTrip, useOfflineUpdateTrip } from '../../hooks/useOfflineTrips';
@@ -158,13 +159,11 @@ export default function TripForm({ user, trip, onBack, onSave }) {
            <h2 style={{ margin: 0, fontSize: isMobile ? '1.5rem' : '2rem', fontWeight: '900', color: 'var(--text-main)', letterSpacing: '-0.02em', lineHeight: 1 }}>
              {trip ? t('trips.edit_trip').toUpperCase() : t('trips.new_trip').toUpperCase()}
            </h2>
-           <p style={{ margin: '0.5rem 0 0 0', color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: '700', letterSpacing: '0.05em' }}>
-             {trip ? t('trips.update_journey').toUpperCase() : t('trips.plan_adventure').toUpperCase()}
-           </p>
+
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+      <form id="trip-record-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
         
         {/* Basic Info Section */}
         <section className="glass-card" style={{ padding: isMobile ? '1.5rem' : '2.5rem', display: 'flex', flexDirection: 'column', gap: '2rem', borderRadius: '32px' }}>
@@ -367,14 +366,7 @@ export default function TripForm({ user, trip, onBack, onSave }) {
         </section>
 
         {/* Fixed Action Bar */}
-        <div className="trip-form-actions" style={{
-          background: 'var(--bg-card)', backdropFilter: 'blur(20px)',
-          padding: '1rem', borderRadius: '24px', 
-          border: '1px solid var(--glass-border)',
-          display: 'flex', gap: '1rem',
-          zIndex: 100,
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)'
-        }}>
+        <ActionBar context="page" className="trip-form-actions" busy={isSaving}>
            <button 
              type="button" 
              onClick={onBack}
@@ -393,7 +385,7 @@ export default function TripForm({ user, trip, onBack, onSave }) {
              {t('trips.cancel').toUpperCase()}
            </button>
            <button 
-             type="submit" 
+             type="submit" form="trip-record-form"
              disabled={isSaving}
              className="btn-primary" 
              style={{ 
@@ -411,7 +403,7 @@ export default function TripForm({ user, trip, onBack, onSave }) {
            >
              {isSaving ? t('trips.salvando').toUpperCase() : <><Save size={22} /> {trip ? t('trips.update_trip').toUpperCase() : t('trips.create_trip').toUpperCase()}</>}
            </button>
-        </div>
+        </ActionBar>
       </form>
     </Motion.div>
   );

@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useState, useEffect, useCallback } from 'react';
 import { AnimatePresence, motion as Motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -200,7 +201,7 @@ export default function InvestmentSettings({ user }) {
         <h3 style={{ fontSize: '1.75rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '0.75rem', letterSpacing: '-0.02em' }}>
           <Palette size={28} color="var(--primary)" /> {t('investments.settings_title')}
         </h3>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginTop: '0.5rem', fontWeight: 500 }}>{t('investments.settings_desc')}</p>
+
       </div>
 
       <div className="tabs-container investment-settings-tabs" style={{ marginBottom: '2rem' }}>
@@ -267,10 +268,10 @@ export default function InvestmentSettings({ user }) {
                       />
                     </div>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '2.5rem' }}>
+                  <ActionBar>
                     <button type="button" className="btn-cancel" onClick={resetForms}>{t('investments.cancel')}</button>
                     <button type="submit" className="btn-primary"><Save size={18} /> {t('investments.save')}</button>
-                  </div>
+                  </ActionBar>
                 </form>
               )}
 
@@ -284,10 +285,10 @@ export default function InvestmentSettings({ user }) {
                     <label>{t('investments.institution_color')}</label>
                     <input type="color" value={instData.color} onChange={e => setInstData({...instData, color: e.target.value})} style={{ height: '45px', padding: '4px' }} />
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '2.5rem' }}>
+                  <ActionBar>
                     <button type="button" className="btn-cancel" onClick={resetForms}>{t('investments.cancel')}</button>
                     <button type="submit" className="btn-primary"><Save size={18} /> {t('investments.save')}</button>
-                  </div>
+                  </ActionBar>
                 </form>
               )}
 
@@ -297,10 +298,10 @@ export default function InvestmentSettings({ user }) {
                     <label>{t('investments.type_name')}</label>
                     <input type="text" value={typeData.name} onChange={e => setTypeData({...typeData, name: e.target.value})} required placeholder={t('investments.type_placeholder')} />
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '2.5rem' }}>
+                  <ActionBar>
                     <button type="button" className="btn-cancel" onClick={resetForms}>{t('investments.cancel')}</button>
                     <button type="submit" className="btn-primary"><Save size={18} /> {t('investments.save')}</button>
-                  </div>
+                  </ActionBar>
                 </form>
               )}
             </Motion.div>

@@ -974,9 +974,7 @@ export default function MFTransacoes({
                 </span>
               )}
             </div>
-            <p style={{ margin: '0.15rem 0 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-              {t('minhasfinancas.transactions_desc')}
-            </p>
+
           </div>
         </div>
 

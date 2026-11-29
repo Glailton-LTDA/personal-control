@@ -1,3 +1,4 @@
+import ActionBar from './ui/ActionBar';
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion as Motion } from 'framer-motion';
 import { useQueryClient } from '@tanstack/react-query';
@@ -247,7 +248,7 @@ export default function Settings({ user, menuOrder, setMenuOrder, menuItems, act
               </div>
               <div>
                 <h3 style={{ fontSize: '1.15rem', fontWeight: 900, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('settings.profile')}</h3>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 500, margin: 0 }}>{t('settings.profile_desc')}</p>
+
               </div>
             </div>
 
@@ -282,7 +283,7 @@ export default function Settings({ user, menuOrder, setMenuOrder, menuItems, act
               </div>
               <div>
                 <h3 style={{ fontSize: '1.15rem', fontWeight: 900, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('settings.customization')}</h3>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 500, margin: 0 }}>{t('settings.customization_desc')}</p>
+
               </div>
             </div>
 
@@ -354,7 +355,7 @@ export default function Settings({ user, menuOrder, setMenuOrder, menuItems, act
               </div>
               <div>
                 <h3 style={{ fontSize: '1.15rem', fontWeight: 900, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('settings.language')}</h3>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 500, margin: 0 }}>{t('settings.language_desc')}</p>
+
               </div>
             </div>
 
@@ -431,7 +432,7 @@ export default function Settings({ user, menuOrder, setMenuOrder, menuItems, act
               </div>
               <div>
                 <h3 style={{ fontSize: '1.15rem', fontWeight: 900, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('settings.navigation')}</h3>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 500, margin: 0 }}>{t('settings.navigation_desc')}</p>
+
               </div>
             </div>
 
@@ -464,7 +465,7 @@ export default function Settings({ user, menuOrder, setMenuOrder, menuItems, act
               </div>
               <div>
                 <h3 style={{ fontSize: '1.15rem', fontWeight: 900, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('settings.visible_modules')}</h3>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 500, margin: 0 }}>{t('settings.visible_modules_desc')}</p>
+
               </div>
             </div>
 
@@ -517,10 +518,10 @@ export default function Settings({ user, menuOrder, setMenuOrder, menuItems, act
                 </div>
                 <div>
                   <h3 style={{ fontSize: '1.1rem', fontWeight: 900, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('settings.system')}</h3>
-                  <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', fontWeight: 500, margin: 0, lineHeight: 1.4 }}>{t('settings.system_desc')}</p>
+
                 </div>
               </div>
-              <button 
+              <ActionBar context="page" busy={saving}><button
                 data-testid="save-settings-button" 
                 disabled={saving} 
                 onClick={handleSave} 
@@ -531,7 +532,7 @@ export default function Settings({ user, menuOrder, setMenuOrder, menuItems, act
                 }}
               >
                 {saving ? t('settings.saving') : <><Save size={18} /> {t('settings.save')}</>}
-              </button>
+              </button></ActionBar>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '2rem' }}>
@@ -726,7 +727,7 @@ export default function Settings({ user, menuOrder, setMenuOrder, menuItems, act
               </div>
               <div>
                 <h3 style={{ fontSize: '1.15rem', fontWeight: 900, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('settings.about_system')}</h3>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 500, margin: 0 }}>{t('settings.about_desc')}</p>
+
               </div>
             </div>
 
@@ -782,11 +783,11 @@ export default function Settings({ user, menuOrder, setMenuOrder, menuItems, act
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <h3 style={{ fontSize: '1.15rem', fontWeight: 900, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('settings.vault')}</h3>
-                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: '0.25rem 0 0 0' }}>{t('settings.vault_desc')}</p>
+
               </div>
             </div>
 
-            <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+            <form id="settings-security-form" onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               {[{ key: 'current', label: t('settings.current_password') }, { key: 'next', label: t('settings.new_password') }, { key: 'confirm', label: t('settings.confirm_password') }].map(({ key, label }) => (
                 <div key={key} className="input-group" style={{ marginBottom: 0 }}>
                   <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>{label}</label>
@@ -817,9 +818,9 @@ export default function Settings({ user, menuOrder, setMenuOrder, menuItems, act
                 </div>
               )}
 
-              <button disabled={pwSaving} className="btn-primary" type="submit" style={{ width: '100%', padding: '1rem', borderRadius: '14px' }}>
+              <ActionBar context="page" busy={pwSaving}><button disabled={pwSaving} className="btn-primary" type="submit" form="settings-security-form" style={{ width: '100%', padding: '1rem', borderRadius: '14px' }}>
                 {pwSaving ? '...' : <><Lock size={18} /> {t('settings.change_password_btn')}</>}
-              </button>
+              </button></ActionBar>
             </form>
           </Motion.div>
 

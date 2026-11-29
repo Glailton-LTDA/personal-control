@@ -1,3 +1,5 @@
+import ActionBar from '../ui/ActionBar';
+import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Plus, Trash2, ChevronLeft, ChevronUp, ChevronDown, Play, X, Loader2, ListPlus, Search } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -7,6 +9,7 @@ import { useSessionState } from '../../hooks/useMusicSessionState';
 const MODAL_PAGE_SIZE = 30;
 
 export default function Setlists({ user, onSelectSong }) {
+  const { t } = useTranslation();
   const [setlists, setSetlists] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeSetlistId, setActiveSetlistId] = useSessionState('activeSetlistId', null);
@@ -724,14 +727,14 @@ export default function Setlists({ user, onSelectSong }) {
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1rem', borderTop: '1px solid var(--glass-border)', paddingTop: '1.25rem' }}>
+              <ActionBar>
                 <button type="button" className="btn-secondary" onClick={() => setIsFormOpen(false)} style={{ padding: '0.5rem 1rem' }}>
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button type="submit" className="btn-primary" style={{ padding: '0.5rem 1rem' }}>
-                  Salvar Setlist
+                  {t('common.save')}
                 </button>
-              </div>
+              </ActionBar>
             </form>
           </div>
         </div>

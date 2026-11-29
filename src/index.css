@@ -4779,3 +4779,154 @@ select.glass-input {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* PC-003: one action pattern for forms and records. */
+.app-content {
+  padding-bottom: calc(2rem + var(--page-actions-height, 0px)) !important;
+}
+.modal-overlay,
+.app-overlay {
+  top: var(--visible-viewport-top, 0px) !important;
+  bottom: auto !important;
+  height: var(--visible-viewport-height, 100dvh) !important;
+  box-sizing: border-box;
+}
+.modal-overlay > .modal-content,
+.modal-overlay > .glass-card,
+.app-overlay > .app-modal {
+  max-height: calc(var(--visible-viewport-height, 100dvh) - 2rem) !important;
+  scroll-padding-block: 6rem var(--dialog-actions-height, 7rem);
+}
+.modal-footer,
+.app-modal .health-form > footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: var(--bg-card);
+  border-top: 1px solid var(--glass-border);
+  padding-top: 0.75rem;
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+:is(.action-bar, .modal-footer) button {
+  min-height: 44px;
+  min-width: 0;
+  white-space: normal;
+}
+:is(.action-bar, .modal-footer) button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+:is(.action-bar, .modal-footer) :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.app-modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--bg-card);
+  padding-block: 0.5rem;
+}
+.action-bar.trip-form-actions {
+  inset-inline: 1rem;
+  width: auto;
+  max-width: none;
+  transform: none;
+  margin: 0;
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .action-bar.trip-form-actions {
+    inset-inline-start: calc(70px + 1rem);
+  }
+}
+
+.record-dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--bg-card);
+  padding-block: 0.5rem;
+}
+
+/* Shared controls retain semantic labels and existing validation/messages. */
+:is(.btn-primary, .btn-secondary, .btn-cancel) {
+  min-height: 44px;
+  font-family: inherit;
+}
+:is(.btn-primary, .btn-secondary, .btn-cancel):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.input-group > :is(input:not([type="checkbox"]):not([type="radio"]), select),
+.health-field > :is(input:not([type="checkbox"]):not([type="radio"]), select) {
+  min-height: 44px;
+  border-radius: 12px;
+  font: inherit;
+}
+:is(.input-group, .health-field) :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+:is(.input-group, .health-field) [aria-invalid="true"] {
+  border-color: var(--danger);
+}
+:is(.input-group, .health-field) :is(input, select, textarea):disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+:is(.status-badge, .health-status) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  gap: 0.35rem;
+  line-height: 1.25;
+  font-weight: 600;
+}
+:is(
+  .stat-value,
+  .mf-accounts-num,
+  input[inputmode="numeric"],
+  input[inputmode="decimal"]
+) {
+  font-variant-numeric: tabular-nums;
+}
+:is(.input-group, .health-form) [role="alert"] {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.pc-scroll-dialog {
+  padding: 0 !important;
+  min-height: 0;
+}
+.pc-scroll-dialog > .custom-scrollbar {
+  min-height: 0;
+}
+
+.pc-scroll-dialog > .custom-scrollbar {
+  scroll-padding-block: 1rem var(--dialog-actions-height, 7rem);
+}
+
+.investment-record-header {
+  padding-block: 1rem;
+}
+.investment-record-header h3 {
+  margin: 0;
+  font-size: 1.2rem !important;
+}
+
+.investment-record-modal {
+  padding: 0 !important;
+}
+
+.app-modal-header {
+  padding-block: 0;
+  margin-bottom: 0.75rem;
+}
+.app-modal .health-form {
+  margin-top: 0;
+}
+
+.modal-overlay > .glass-card { overflow-y: auto; }
+.record-dialog-header button { min-width: 44px; min-height: 44px; }

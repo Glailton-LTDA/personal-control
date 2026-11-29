@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useState, useEffect } from 'react';
 import { supabase, getSignedUrl } from '../../lib/supabase';
 import { useOfflineCategories, useOfflineCreateExpense, useOfflineUpdateExpense } from '../../hooks/useOfflineTrips';
@@ -191,7 +192,7 @@ export default function ExpenseModal({ user, trip, expense, currency: initialCur
   }
 
   return (
-    <div className="modal-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(10px)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>      <div className="glass-card fade-in" style={{ 
+    <div className="modal-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(10px)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>      <div className="glass-card fade-in modal-content pc-scroll-dialog" style={{
         width: '100%', 
         maxWidth: '550px', 
         maxHeight: 'calc(100vh - 2rem)',
@@ -218,14 +219,12 @@ export default function ExpenseModal({ user, trip, expense, currency: initialCur
           }}>
             {expense ? t('trips.edit_expense') : t('trips.new_expense')}
           </h2>
-          <p style={{ margin: '0.4rem 0 0 0', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-            {expense ? t('trips.edit_expense_desc') : t('trips.new_expense_desc')}
-          </p>
+
           <button className="icon-btn" onClick={onClose} style={{ position: 'absolute', top: window.innerWidth < 600 ? '1rem' : '1.5rem', right: window.innerWidth < 600 ? '1rem' : '1.5rem', padding: '0.5rem', color: 'var(--text-muted)' }}><X size={20} /></button>
         </div>
 
         {/* Scrollable Content */}
-        <div style={{ 
+        <div className="custom-scrollbar" style={{
           padding: window.innerWidth < 600 ? '1.5rem' : '2rem 2.5rem 2.5rem 2.5rem', 
           overflowY: 'auto', 
           flex: 1 
@@ -440,11 +439,10 @@ export default function ExpenseModal({ user, trip, expense, currency: initialCur
             )}
           </div>
 
-          <div style={{ marginTop: '0.5rem' }}>
+          <ActionBar>
             <button type="submit" className="btn" style={{ width: '100%', padding: '1rem', background: 'var(--primary)', color: 'white', fontWeight: '700', fontSize: '0.95rem', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', border: 'none', cursor: 'pointer', boxShadow: '0 8px 16px -4px rgba(99,102,241,0.4)' }}>
               <Save size={18} /> {t('trips.save_expense_btn')}
-            </button>
-          </div>
+            </button></ActionBar>
         </form>
         </div>
       </div>

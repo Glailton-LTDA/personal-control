@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
@@ -500,7 +501,7 @@ function RecordDetail({ userId, kind, id, navigate, onForm, onDelete }) {
             {kind === 'appointments' && record.follow_up_of && <HealthReturnBadge />}
           </div>
         </div>
-        <div className="health-actions">
+        <ActionBar context="page" className="health-actions">
           {kind === 'appointments' && record.status === 'scheduled' && (
             <button className="btn-primary" disabled={completing} onClick={async () => {
               if (completing) return;
@@ -552,7 +553,7 @@ function RecordDetail({ userId, kind, id, navigate, onForm, onDelete }) {
           >
             <Trash2 size={18} />
           </button>
-        </div>
+        </ActionBar>
       </header>
       <nav className="health-tabs" aria-label={t('health.summary')}>
         {tabs.map((value) => (
@@ -718,7 +719,7 @@ export default function HealthGuide({
             <HeartPulse size={30} />
             {t('health.title')}
           </h1>
-          <p className="health-muted">{t('health.subtitle')}</p>
+
         </div>
         <span className="health-private">
           <ShieldCheck size={17} />

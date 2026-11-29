@@ -1,3 +1,4 @@
+import useVisibleViewport from '../hooks/useVisibleViewport';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
 import {
@@ -146,6 +147,7 @@ const getModuleInitialTab = (id) => {
 };
 
 export default function Dashboard({ user }) {
+  useVisibleViewport();
   const { t } = useTranslation();
   useMyDayInvalidation(user?.id);
   const { currentPath: activeTab, navigate: routerNavigate } = useRouter('launchpad');
@@ -656,7 +658,7 @@ export default function Dashboard({ user }) {
       {(() => {
         const isScrollLockedTab = ['investments/list', 'trips/list', 'trips/itinerary', 'music/repertoire', 'music/setlists'].includes(activeTab);
         return (
-          <main style={{ 
+          <main className="app-content" style={{
             flex: 1,
             minWidth: 0,
             padding: activeTab === 'launchpad' ? 0 : isMobile ? '1rem' : '2rem', 

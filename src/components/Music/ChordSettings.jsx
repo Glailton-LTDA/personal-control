@@ -1,3 +1,5 @@
+import ActionBar from '../ui/ActionBar';
+import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, Edit, Save, Music, ChevronLeft, ChevronRight, Search } from 'lucide-react';
@@ -88,6 +90,7 @@ function ChordCard({ chord, stringsCount, handleEditChord, handleDeleteChord, in
 }
 
 export default function ChordSettings({ user }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('chords'); // 'chords' | 'genres'
   const [instrument, setInstrument] = useState('violao');
@@ -702,7 +705,7 @@ export default function ChordSettings({ user }) {
                 <button className="icon-btn" onClick={() => { setIsEditing(false); setEditingChordId(null); }} style={{ padding: '4px' }}>x</button>
               </div>
 
-              <form onSubmit={handleSaveChord} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <form id="chord-record-form" onSubmit={handleSaveChord} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 
                 <div className="input-group">
                   <label>Nome do Acorde *</label>
@@ -860,24 +863,24 @@ export default function ChordSettings({ user }) {
                 </div>
 
                 {/* Actions */}
-                <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
+                <ActionBar context="page">
                   <button
                     type="button"
                     className="btn-secondary"
                     onClick={() => { setIsEditing(false); setEditingChordId(null); }}
                     style={{ flex: 1, padding: '0.5rem' }}
                   >
-                    Cancelar
+                    {t('common.cancel')}
                   </button>
                   <button
-                    type="submit"
+                    type="submit" form="chord-record-form"
                     className="btn-primary"
                     style={{ flex: 1, padding: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
                   >
                     <Save size={14} />
-                    <span>Salvar</span>
+                    <span>{t('common.save')}</span>
                   </button>
-                </div>
+                </ActionBar>
 
               </form>
             </div>

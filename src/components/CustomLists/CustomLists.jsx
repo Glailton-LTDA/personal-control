@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { 
@@ -1104,7 +1105,7 @@ export default function CustomLists({ user, refreshKey, mode = 'manager' }) {
               }}>
                 {t('lists.settings_title')}
               </h2>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', fontWeight: 500 }}>{t('lists.settings_desc')}</p>
+
             </div>
             <button 
               onClick={() => { setEditingListId(null); setNewList({ name: '', icon: 'List', description: '', fields: [{ id: Math.random().toString(36).substr(2, 9), name: t('lists.item_default'), type: 'text' }] }); setModalType('list'); setIsModalOpen(true); }} 
@@ -1230,9 +1231,9 @@ export default function CustomLists({ user, refreshKey, mode = 'manager' }) {
                       </div>
                     ))}
                   </div>
-                  <button data-testid="btn-save-collection" onClick={handleSaveList} disabled={isSaving} className="btn-primary" style={{ padding: '1rem', marginTop: '1rem' }}>
+                  <ActionBar busy={isSaving}><button data-testid="btn-save-collection" onClick={handleSaveList} disabled={isSaving} className="btn-primary" style={{ padding: '1rem', marginTop: '1rem' }}>
                     {isSaving ? <Loader2 className="spin" size={18} /> : (editingListId ? t('lists.save_changes') : t('lists.create_list'))}
-                  </button>
+                  </button></ActionBar>
                 </div>
               </Motion.div>
             </div>
@@ -1727,9 +1728,9 @@ export default function CustomLists({ user, refreshKey, mode = 'manager' }) {
                   </div>
                   </div>
                   <div style={{ padding: isMobile ? '1.25rem 1.5rem' : '1.5rem 2.5rem', background: 'var(--bg-card)', borderTop: '1px solid var(--glass-border)' }}>
-                    <button onClick={handleSaveList} disabled={isSaving} className="btn-primary" style={{ width: '100%', padding: '1rem' }}>
+                    <ActionBar busy={isSaving}><button onClick={handleSaveList} disabled={isSaving} className="btn-primary" style={{ width: '100%', padding: '1rem' }}>
                       {isSaving ? <Loader2 className="spin" size={18} /> : (editingListId ? t('lists.save_changes') : t('lists.create_list'))}
-                    </button>
+                    </button></ActionBar>
                   </div>
                 </div>
               ) : modalType === 'share' ? (

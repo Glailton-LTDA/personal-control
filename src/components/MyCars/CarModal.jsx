@@ -1,3 +1,4 @@
+import ActionBar from '../ui/ActionBar';
 import React, { useState, useEffect } from 'react';
 import { motion as Motion } from 'framer-motion';
 import { XCircle, Car, Wrench, FileText, Share2, DollarSign, Calendar, CheckCircle, Clock } from 'lucide-react';
@@ -225,12 +226,7 @@ export default function CarModal({ isOpen, onClose, type, car, maintenance, user
                  isServiceForm ? t('cars.add_service') :
                  (typeof type === 'object' && type.isList ? t('cars.revisions.notes_history', 'Histórico de Notas') : t('cars.revisions.notes', 'Observações'))}
               </h3>
-              <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>
-                {isCarForm ? t('cars.basic_info') :
-                 isFreeServiceForm ? t('cars.log_service_desc', 'Registre um serviço não vinculado a revisão.') :
-                 isServiceForm ? t('cars.log_service_desc') :
-                 t('cars.notes_desc')}
-              </p>
+
             </div>
           </div>
           <button type="button" aria-label={t('common.close')} className="action-btn" onClick={onClose} style={{ marginTop: '-0.5rem', marginRight: '-0.5rem' }}>
@@ -275,9 +271,9 @@ export default function CarModal({ isOpen, onClose, type, car, maintenance, user
               />
               <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>{t('cars.archive_vehicle')}</span>
             </div>
-            <button className="btn-primary" onClick={type === 'add_car' ? handleAddCar : handleUpdateCar} disabled={loading} style={{ width: '100%', height: '52px', marginTop: '0.5rem' }}>
+            <ActionBar><button className="btn-primary" onClick={type === 'add_car' ? handleAddCar : handleUpdateCar} disabled={loading} style={{ width: '100%', height: '52px', marginTop: '0.5rem' }}>
               {loading ? t('settings.saving') : t('common.save_changes')}
-            </button>
+            </button></ActionBar>
           </div>
         )}
 
@@ -371,9 +367,9 @@ export default function CarModal({ isOpen, onClose, type, car, maintenance, user
                 ))}
               </div>
             </div>
-            <button className="btn-primary" onClick={handleLogService} disabled={loading || !serviceData.description.trim()} style={{ width: '100%', height: '52px', marginTop: '0.5rem' }}>
+            <ActionBar><button className="btn-primary" onClick={handleLogService} disabled={loading || !serviceData.description.trim()} style={{ width: '100%', height: '52px', marginTop: '0.5rem' }}>
               {loading ? t('common.saving') : t('cars.save_maintenance')}
-            </button>
+            </button></ActionBar>
           </div>
         )}
 
@@ -438,9 +434,9 @@ export default function CarModal({ isOpen, onClose, type, car, maintenance, user
                 style={{ minHeight: '100px', padding: '1rem', fontSize: '0.95rem', background: 'var(--card-action-bg)', border: '1px solid var(--glass-border)', borderRadius: '12px', color: 'var(--text-main)' }}
               />
             </div>
-            <button className="btn-primary" onClick={handleLogFreeService} disabled={loading || !freeServiceData.description.trim()} style={{ width: '100%', height: '52px', marginTop: '0.5rem' }}>
+            <ActionBar><button className="btn-primary" onClick={handleLogFreeService} disabled={loading || !freeServiceData.description.trim()} style={{ width: '100%', height: '52px', marginTop: '0.5rem' }}>
               {loading ? t('common.saving') : t('cars.save_service')}
-            </button>
+            </button></ActionBar>
           </div>
         )}
 
@@ -485,9 +481,9 @@ export default function CarModal({ isOpen, onClose, type, car, maintenance, user
                     autoFocus
                   />
                 </div>
-                <button className="btn-primary" onClick={handleSaveNote} disabled={loading} style={{ width: '100%', height: '52px', marginTop: '0.5rem' }}>
+                <ActionBar><button className="btn-primary" onClick={handleSaveNote} disabled={loading} style={{ width: '100%', height: '52px', marginTop: '0.5rem' }}>
                   {loading ? t('common.saving') : t('cars.save_note')}
-                </button>
+                </button></ActionBar>
               </>
             )}
           </div>
@@ -559,9 +555,9 @@ function ShareCarSection({ car, user, onClose }) {
           </div>
         </div>
         
-        <button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%', height: '52px', marginTop: '0.5rem' }}>
+        <ActionBar busy={loading}><button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%', height: '52px', marginTop: '0.5rem' }}>
           {loading ? t('cars.sending_invite', 'Enviando convite...') : t('cars.send_invite')}
-        </button>
+        </button></ActionBar>
       </form>
     </div>
   );
