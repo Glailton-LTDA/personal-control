@@ -1,3 +1,6 @@
+import syncCenterPt from './locales/sync-center-pt.json';
+import syncCenterEn from './locales/sync-center-en.json';
+import syncCenterEs from './locales/sync-center-es.json';
 import goalAccountsPt from './locales/goal-accounts-pt.json';
 import goalAccountsEn from './locales/goal-accounts-en.json';
 import goalAccountsEs from './locales/goal-accounts-es.json';
@@ -6750,3 +6753,7 @@ for (const [language, resource] of Object.entries({ pt: myDayPt, en: myDayEn, es
 }
 
 export default i18n;
+
+for (const [language, resource] of Object.entries({ pt: syncCenterPt, en: syncCenterEn, es: syncCenterEs })) {
+  i18n.addResourceBundle(language, 'translation', resource, true, true);
+}

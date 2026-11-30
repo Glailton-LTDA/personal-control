@@ -5,6 +5,7 @@ import { offlineIdentity, queueOwner } from './owner';
 import { mfSelectAll } from './mfOffline';
 import { recoverTripQueue, serializeTripRow } from './tripsPayload';
 import { MF_ATOMIC_QUEUE, sendMfAtomicOperation } from './mfAtomic';
+import { withQueueLock, recordQueueSync, syncFailure } from './syncMonitor';
 
 export class MusicSyncProvider {
   constructor(userId) {
@@ -273,7 +274,7 @@ export class SyncEngine {
     if (!this._isOnline || !this.userId || this.destroyed || await offlineIdentity() !== this.userId) return {};
     const results = {};
     for (const provider of this.providers) {
-      if (this.destroyed || await offlineIdentity() !== this.userId) break;
+      if (!this._isOnline || this.destroyed || await offlineIdentity() !== this.userId) break;
       try {
         const res = await provider.pull(this);
         Object.assign(results, res);
@@ -284,25 +285,57 @@ export class SyncEngine {
     return results;
   }
 
-  async drainQueue() {
+  async drainQueue(options = {}) {
+    return withQueueLock(this.userId, () => this._drainQueue(options));
+  }
+
+  async _drainQueue({ retryIds } = {}) {
     if (!this._isOnline || !this.userId || this.destroyed || await offlineIdentity() !== this.userId) return 0;
     await recoverTripQueue(this.userId);
+    if (retryIds) {
+      // The reset and send share the same cross-engine/cross-tab lock.
+      for (const id of retryIds.slice(0, 100)) {
+        if (this.destroyed || await offlineIdentity() !== this.userId) return 0;
+        const row = await db.sync_queue.get(id);
+        if (row && queueOwner(row) === this.userId && (!row.payload?.user_id || row.payload.user_id === this.userId)) await db.sync_queue.update(id, { attempts: 0 });
+      }
+    }
     const queue = await db.sync_queue.toArray();
     // Entradas legadas sem dono permanecem intactas, em quarentena.
-    const activeQueue = queue.filter((entry) => queueOwner(entry) === this.userId && (entry.attempts || 0) < 5);
+    const retrySet = retryIds ? new Set(retryIds.slice(0, 100)) : null;
+    const activeQueue = queue.filter((entry) => queueOwner(entry) === this.userId && (entry.attempts || 0) < 5 && (!retrySet || retrySet.has(entry.id)));
+    // Index the FIFO once rather than scanning the whole queue for each write.
+    const recordKey = (entry) => JSON.stringify([entry.table_name, entry.record_id]);
+    const pendingByRecord = new Map();
+    for (const entry of queue) {
+      if (queueOwner(entry) !== this.userId) continue;
+      const key = recordKey(entry);
+      if (!pendingByRecord.has(key)) pendingByRecord.set(key, { ids: [], next: 0 });
+      pendingByRecord.get(key).ids.push(entry.id);
+    }
     let pushed = 0;
     for (const entry of activeQueue) {
-      if (this.destroyed || await offlineIdentity() !== this.userId) break;
-      if (entry.table_name?.startsWith('mf_') && entry.payload?.user_id && entry.payload.user_id !== this.userId) continue;
+      if (!this._isOnline || this.destroyed || await offlineIdentity() !== this.userId) break;
+      if (entry.payload?.user_id && entry.payload.user_id !== this.userId) continue;
+      const sequence = pendingByRecord.get(recordKey(entry));
+      if (sequence.ids[sequence.next] !== entry.id) {
+        await db.sync_queue.update(entry.id, { failure: 'dependency', attempts: Math.max(1, entry.attempts || 0) });
+        continue;
+      }
       try {
         await this._processQueueEntry(entry);
         await db.sync_queue.delete(entry.id);
         pushed += 1;
+        sequence.next += 1;
       } catch (err) {
-        console.error(`SyncEngine: failed to process queue entry ${entry.id}`, err);
+        // Persist only a safe category; raw server errors can contain user data.
         const currentAttempts = entry.attempts || 0;
-        await db.sync_queue.update(entry.id, { attempts: currentAttempts + 1 });
+        await db.sync_queue.update(entry.id, { attempts: currentAttempts + 1, last_attempt_at: new Date().toISOString(), failure: syncFailure(err) });
       }
+    }
+    if (!this.destroyed && await offlineIdentity() === this.userId) {
+      const remaining = (await db.sync_queue.toArray()).filter((row) => queueOwner(row) === this.userId).length;
+      recordQueueSync(this.userId, pushed, remaining);
     }
     return pushed;
   }
@@ -331,10 +364,10 @@ export class SyncEngine {
           table_name === 'trip_itinerary'
         ) {
           const row = serializeTripRow(table_name, payload, entry.owner_id);
-          const { error } = await supabase.from(table_name).upsert(row).select();
+          const { error } = await supabase.from(table_name).upsert(row);
           if (error) throw error;
         } else {
-          const { error } = await supabase.from(table_name).upsert(payload).select();
+          const { error } = await supabase.from(table_name).upsert(payload);
           if (error) throw error;
         }
         break;
@@ -362,7 +395,7 @@ export class SyncEngine {
         break;
       }
       default:
-        break;
+        throw new Error('offline_action_invalid');
     }
   }
 
@@ -379,9 +412,9 @@ export class SyncEngine {
     });
   }
 
-  async sync({ pull = true } = {}) {
+  async sync({ pull = true, retryIds } = {}) {
     if (!this._isOnline) return { pulled: 0, pushed: 0 };
-    const pushed = await this.drainQueue();
+    const pushed = await this.drainQueue({ retryIds });
     const pulled = pull ? await this.pullAll() : {};
     
     if (pull && typeof window !== 'undefined') {

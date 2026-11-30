@@ -1,0 +1,61 @@
+{
+  "syncCenter": {
+    "title": "Central de sincronización",
+    "open": "Abrir central",
+    "scope": "Cambios sin conexión de Mis Finanzas, Viajes y Música en este dispositivo. Los demás módulos guardan directamente en el servidor.",
+    "connection": "Conexión del dispositivo",
+    "online": "En línea",
+    "offline": "Sin conexión",
+    "pending": "Cambios pendientes",
+    "failures": "Con errores",
+    "lastSuccess": "Último envío completo de la cola",
+    "never": "Aún no registrado",
+    "offlineHint": "Sin conexión. Los cambios permanecen en este dispositivo hasta su envío.",
+    "legacy": "Hay operaciones antiguas sin autor identificado. Se conservan y no se enviarán desde tu cuenta.",
+    "error": "No se pudo consultar o enviar la cola local. Tus cambios se conservaron.",
+    "refresh": "Consultar de nuevo",
+    "loading": "Consultando cambios locales…",
+    "filter": "Módulo",
+    "empty": "No hay cambios pendientes en este dispositivo. Esto no confirma que se hayan descargado todos los datos del servidor.",
+    "noResults": "No hay cambios pendientes en este módulo.",
+    "blocked": "Requiere otro intento",
+    "failed": "Error de envío",
+    "waiting": "Esperando envío",
+    "lastAttempt": "Último intento: {{date}}",
+    "retry": "Reintentar",
+    "pagination": "Páginas de cambios pendientes",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "page": "Página {{current}} de {{total}}",
+    "sending": "Enviando…",
+    "send": "Enviar pendientes (hasta 100)",
+    "modules": {
+      "all": "Todos los módulos",
+      "mf": "Mis Finanzas",
+      "trips": "Viajes",
+      "music": "Música",
+      "other": "Otros"
+    },
+    "actions": {
+      "insert": "Crear registro",
+      "update": "Actualizar registro",
+      "delete": "Eliminar registro",
+      "rpc": "Operación financiera",
+      "other": "Operación desconocida"
+    },
+    "reasons": {
+      "permission": "Verifica tu acceso al registro antes de reintentar.",
+      "conflict": "Una relación o un cambio en el servidor impidió el envío.",
+      "unsupported": "Esta operación no es compatible con el sincronizador.",
+      "unknown": "No se confirmó el envío. Reintenta cuando haya conexión.",
+      "dependency": "Primero debe enviarse un cambio anterior de este registro."
+    }
+  },
+  "nav": {
+    "sub": {
+      "settings": {
+        "sync": "Central de sincronización"
+      }
+    }
+  }
+}

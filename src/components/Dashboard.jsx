@@ -44,7 +44,8 @@ import {
   Music as MusicIcon,
   Upload,
   MessageCircle,
-  HeartPulse
+  HeartPulse,
+  RefreshCw
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useTranslation } from 'react-i18next';
@@ -53,6 +54,7 @@ import SummaryDashboard from './Finance/SummaryDashboard';
 import FinanceSettings from './Finance/FinanceSettings';
 import TransactionModal from './Finance/TransactionModal';
 import SettingsView from './Settings';
+const SyncCenter = React.lazy(() => import('./SyncCenter'));
 import MyCars from './MyCars/MyCars';
 import Investments from './Investments/Investments';
 import Trips from './Trips/Trips';
@@ -128,7 +130,8 @@ const moduleSubItems = {
   ],
   settings: [
     { tab: 'settings/general', icon: Settings, key: 'general' },
-    { tab: 'settings/security', icon: ShieldCheck, key: 'security' }
+    { tab: 'settings/security', icon: ShieldCheck, key: 'security' },
+    { tab: 'settings/sync', icon: RefreshCw, key: 'sync' }
   ]
 };
 
@@ -696,7 +699,8 @@ export default function Dashboard({ user }) {
                     onLogout={() => supabase.auth.signOut()}
                   />
                 )}
-                {activeRoute.module === 'settings' && (
+                {activeRoute.module === 'settings' && activeRoute.screen === 'sync' && <React.Suspense fallback={<p role="status">{t('syncCenter.loading')}</p>}><SyncCenter user={user} /></React.Suspense>}
+                {activeRoute.module === 'settings' && activeRoute.screen !== 'sync' && (
                   <SettingsView 
                     user={user} 
                     menuOrder={menuOrder} 

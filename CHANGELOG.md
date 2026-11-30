@@ -4,6 +4,20 @@ Este arquivo registra todas as alterações notáveis feitas no projeto **Person
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-11-30
+
+### Adicionado
+- **Central de sincronização (PC-004)** nos Ajustes: conexão, pendências por módulo, falhas, última tentativa e último envio completo da fila neste aparelho.
+- Reenvio individual ou em lotes de até 100 operações, com filtros e paginação locais, sem baixar os dados dos módulos. Traduções em português, inglês e espanhol.
+
+### Corrigido
+- Pendências e histórico isolados por usuário, com operações antigas sem autor preservadas em quarentena. Fila vazia não é apresentada como garantia de que todo o servidor está atualizado.
+- Envios da fila serializados entre engines e, quando disponível, entre abas via Web Locks, preservando IDs das operações e evitando reenvios simultâneos.
+- Removido o contador global de filas dos Ajustes e substituído o reenvio separado de Minhas Finanças por acesso à central. Falhas persistem apenas categorias seguras, sem mensagens brutas ou dados sensíveis.
+
+### Técnico
+- Sem migrations Supabase ou polling novo. Leitura reativa do IndexedDB e metadados locais por usuário; reenvios sem retorno de linhas desnecessário.
+
 ## [2.9.0] - 2026-11-28
 
 ### Melhorado
