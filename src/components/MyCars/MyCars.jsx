@@ -33,6 +33,9 @@ import CarSharesManager from './CarSharesManager';
 
 import { milestones, defaultServiceTemplates } from './constants';
 
+const CAR_FIELDS = 'id,user_id,name,plate,renavam,current_km,created_at,is_hidden';
+const CAR_SHARE_FIELDS = `id,shared_by,shared_with_email,permission,status,created_at,car_id(${CAR_FIELDS})`;
+
 export default function MyCars({ user, refreshKey, mode = 'list' }) {
   const { t } = useTranslation();
   const [cars, setCars] = useState([]);
@@ -59,7 +62,7 @@ export default function MyCars({ user, refreshKey, mode = 'list' }) {
   const fetchServiceTemplates = useCallback(async () => {
     const { data } = await supabase
       .from('car_service_templates')
-      .select('*, interval_km, interval_months');
+      .select('id,description,km_milestone,user_id,interval_km,interval_months');
     
     const templates = [...defaultServiceTemplates];
     if (data) {
@@ -126,25 +129,25 @@ export default function MyCars({ user, refreshKey, mode = 'list' }) {
     
     const { data: own } = await supabase
       .from('cars')
-      .select('*')
+      .select(CAR_FIELDS)
       .eq('user_id', user.id)
       .order('created_at', { ascending: false });
     
     const { data: shared } = await supabase
       .from('car_shares')
-      .select('*, car_id (*)')
+      .select(CAR_SHARE_FIELDS)
       .eq('shared_with_email', user.email)
       .eq('status', 'ACCEPTED');
     
     const { data: pends } = await supabase
       .from('car_shares')
-      .select('*, car_id (*)')
+      .select(CAR_SHARE_FIELDS)
       .eq('shared_with_email', user.email)
       .eq('status', 'PENDING');
     
     const { data: active } = await supabase
       .from('car_shares')
-      .select('*, car_id (*)')
+      .select(CAR_SHARE_FIELDS)
       .eq('shared_by', user.id);
 
     setCars(own || []);
@@ -152,24 +155,18 @@ export default function MyCars({ user, refreshKey, mode = 'list' }) {
     setInvitations(pends || []);
     setActiveShares(active || []);
  
-    if (!selectedCar) {
-      const firstVisible = (own || [])?.find(c => !c.is_hidden) || (shared || [])?.find(s => !s.car_id?.is_hidden)?.car_id;
-      if (firstVisible) {
-        setSelectedCar(firstVisible);
-      } else if (own?.length > 0) {
-        setSelectedCar(own[0]);
-      } else if (shared?.length > 0) {
-        setSelectedCar(shared[0].car_id);
-      }
-    }
- 
+    setSelectedCar((current) => current ||
+      (own || []).find((car) => !car.is_hidden) ||
+      (shared || []).find((share) => !share.car_id?.is_hidden)?.car_id ||
+      own?.[0] || shared?.[0]?.car_id || null);
+
     setLoading(false);
-  }, [user.id, user.email, selectedCar]);
+  }, [user.id, user.email]);
 
   const fetchMaintenance = useCallback(async (carId) => {
     const { data } = await supabase
       .from('car_maintenance')
-      .select('*')
+      .select('id,car_id,km_milestone,description,amount,service_date,is_required,completed,created_at,status,updated_at,notes')
       .eq('car_id', carId);
     
     setMaintenance(data || []);
@@ -178,7 +175,7 @@ export default function MyCars({ user, refreshKey, mode = 'list' }) {
   const fetchServices = useCallback(async (carId) => {
     const { data } = await supabase
       .from('car_services')
-      .select('*')
+      .select('id,car_id,service_date,description,km_at_service,amount,notes,created_at,updated_at')
       .eq('car_id', carId)
       .order('service_date', { ascending: false });
     

@@ -49,23 +49,25 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useTranslation } from 'react-i18next';
-import FinanceList from './Finance/FinanceList';
-import SummaryDashboard from './Finance/SummaryDashboard';
-import FinanceSettings from './Finance/FinanceSettings';
-import TransactionModal from './Finance/TransactionModal';
-import SettingsView from './Settings';
+import { useQueryClient } from '@tanstack/react-query';
+const FinanceList = React.lazy(() => import('./Finance/FinanceList'));
+const SummaryDashboard = React.lazy(() => import('./Finance/SummaryDashboard'));
+const FinanceSettings = React.lazy(() => import('./Finance/FinanceSettings'));
+const TransactionModal = React.lazy(() => import('./Finance/TransactionModal'));
+const SettingsView = React.lazy(() => import('./Settings'));
 const SyncCenter = React.lazy(() => import('./SyncCenter'));
-import MyCars from './MyCars/MyCars';
-import Investments from './Investments/Investments';
+const MyCars = React.lazy(() => import('./MyCars/MyCars'));
+const Investments = React.lazy(() => import('./Investments/Investments'));
 import Trips from './Trips/Trips';
-import CustomLists from './CustomLists/CustomLists';
-import MarkdownNotes from './CustomLists/MarkdownNotes';
+const CustomLists = React.lazy(() => import('./CustomLists/CustomLists'));
+const MarkdownNotes = React.lazy(() => import('./CustomLists/MarkdownNotes'));
+// Keep offline-capable modules in the authenticated shell so cached data stays usable offline.
 import Music from './Music/Music';
 import MinhasFinancas from './MinhasFinancas/MinhasFinancas';
 import Launchpad from './Launchpad';
-import MyDay from './MyDay/MyDay';
+const MyDay = React.lazy(() => import('./MyDay/MyDay'));
 import { useMyDayInvalidation } from '../hooks/useMyDay';
-import HealthGuide from './Health/HealthGuide';
+const HealthGuide = React.lazy(() => import('./Health/HealthGuide'));
 import NotificationCenter from './Notifications/NotificationCenter';
 import Footer from './Footer';
 import { useRouter, parsePath } from '../hooks/useRouter';
@@ -152,6 +154,7 @@ const getModuleInitialTab = (id) => {
 export default function Dashboard({ user }) {
   useVisibleViewport();
   const { t } = useTranslation();
+  const menuClient = useQueryClient();
   useMyDayInvalidation(user?.id);
   const { currentPath: activeTab, navigate: routerNavigate } = useRouter('launchpad');
   const activeRoute = parsePath(activeTab);
@@ -276,10 +279,15 @@ export default function Dashboard({ user }) {
 
   const fetchMenuOrder = useCallback(async () => {
     try {
-      const { data } = await supabase
-        .from('notification_settings')
-        .select('menu_order, visible_modules')
-        .maybeSingle();
+      const data = await menuClient.fetchQuery({
+        queryKey: ['shell-menu', user.id], staleTime: 0, retry: false,
+        queryFn: async () => {
+          const { data, error } = await supabase.from('notification_settings')
+            .select('menu_order, visible_modules').eq('user_id', user.id).maybeSingle();
+          if (error) throw error;
+          return data;
+        },
+      });
 
       if (data?.menu_order) {
         // Ensure new items in defaultMenuItems are added even to data from Supabase
@@ -310,7 +318,7 @@ export default function Dashboard({ user }) {
     } finally {
       setMenuReady(true);
     }
-  }, []);
+  }, [menuClient, user.id]);
 
   const fetchInvitations = useCallback(async () => {
     if (!user) return;
@@ -679,6 +687,7 @@ export default function Dashboard({ user }) {
                 transition={{ duration: 0.1 }}
                 style={isScrollLockedTab ? { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' } : undefined}
               >
+                <React.Suspense fallback={<div role="status">{t('common.loading')}</div>}>
                 {activeRoute.module === 'finances' && activeRoute.screen === 'dashboard' && <SummaryDashboard user={user} refreshKey={refreshKey} isGeneral={true} showValues={showValues} onToggleValues={() => setShowValues(!showValues)} />}
                 {activeRoute.module === 'finances' && activeRoute.screen === 'transactions' && (
                   <FinanceList
@@ -789,6 +798,7 @@ export default function Dashboard({ user }) {
                       <p style={{ color: 'var(--text-muted)' }}>{t('dashboard.module_development', { module: activeTab })}</p>
                     </div>
                   )}
+                </React.Suspense>
               </Motion.div>
             </AnimatePresence>
           </main>
@@ -819,13 +829,13 @@ export default function Dashboard({ user }) {
         )}
       </AnimatePresence>
 
-      <TransactionModal
+      {isModalOpen && <React.Suspense fallback={<p role="status">{t('common.loading')}</p>}><TransactionModal
         isOpen={isModalOpen}
         onClose={() => { setModalOpen(false); setEditingTransaction(null); }}
         onRefresh={triggerRefresh}
         user={user}
         initialData={editingTransaction}
-      />
+      /></React.Suspense>}
     </div>
   );
 }

@@ -1,6 +1,7 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
 import {
-  render,
+  render as baseRender,
   screen,
   fireEvent,
   waitFor,
@@ -8,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { createQueryServer } from "../../tests/queryServer";
 import InvestmentDashboard from "./InvestmentDashboard";
+const render = (ui) => baseRender(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}>{ui}</QueryClientProvider>);
 const state = vi.hoisted(() => ({ server: null }));
 const t = (key) => key;
 vi.mock("react-i18next", () => ({
@@ -107,7 +109,8 @@ const records = [
 ];
 beforeEach(() => {
   state.server = createQueryServer();
-  state.server.tables.investment_records = records;
+  state.server.respectRange = true;
+  state.server.tables.investment_records = records.map((row) => ({ ...row, user_id: 'owner' }));
   localStorage.clear();
   localStorage.setItem("investment_dashboard_year", "2026");
   localStorage.setItem("investment_dashboard_month", "all");
@@ -134,6 +137,7 @@ it("sums yield but uses only latest balances per account and month", async () =>
       a.some((x) => x.name === "Sem Tipo" && x.value === -1),
     ),
   ).toBe(true);
+  const readsBeforePeriodChange = state.server.calls.filter((call) => call[0] === "investment_records" && call[1] === "select").length;
   fireEvent.change(screen.getAllByRole("combobox")[0], {
     target: { value: "1" },
   });
@@ -143,6 +147,7 @@ it("sums yield but uses only latest balances per account and month", async () =>
     ),
   );
   expect(localStorage.getItem("investment_dashboard_month")).toBe("1");
+  expect(state.server.calls.filter((call) => call[0] === "investment_records" && call[1] === "select")).toHaveLength(readsBeforePeriodChange);
   fireEvent.click(screen.getByTitle("finances.hide_values"));
   expect(toggle).toHaveBeenCalledOnce();
   fireEvent.change(screen.getAllByRole("combobox")[1], {
@@ -170,6 +175,7 @@ it("masks values and renders empty results without leaking amounts", async () =>
   expect(screen.getByTestId("summary-card-total-balance")).toHaveTextContent(
     "••",
   );
+  await waitFor(() => expect(series().find((a) => a.length === 12)).toBeDefined());
   expect(
     series()
       .find((a) => a.length === 12)

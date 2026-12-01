@@ -166,14 +166,14 @@ for (const width of [390, 800, 1280])
       );
     }
   });
-it("opens editing and creation transaction dialogs and closes them after success", () => {
+it("opens editing and creation transaction dialogs and closes them after success", async () => {
   state.path = "finances/transactions";
   render(<Dashboard user={user} />);
-  fireEvent.click(screen.getByText("Edit transaction"));
-  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  fireEvent.click(await screen.findByText("Edit transaction"));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
   fireEvent.click(screen.getByText("Close transaction"));
   fireEvent.click(screen.getByTitle("dashboard.new_transaction"));
-  fireEvent.click(screen.getByText("Save transaction"));
+  fireEvent.click(await screen.findByText("Save transaction"));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   fireEvent.click(screen.getByText("Toggle finance values"));
   expect(localStorage.getItem("personal-control-show-values")).toBe("false");
@@ -237,7 +237,7 @@ for (const menuOrder of [["health", "removed"], ["finances"]])
     localStorage.setItem("personal-control-theme", "light");
     localStorage.setItem("personal-control-show-values", "false");
     state.server.tables.notification_settings = [
-      { id: "prefs", menu_order: menuOrder, visible_modules: ["health"] },
+      { id: "prefs", user_id: user.id, menu_order: menuOrder, visible_modules: ["health"] },
     ];
     render(<Dashboard user={user} />);
     await waitFor(() => {

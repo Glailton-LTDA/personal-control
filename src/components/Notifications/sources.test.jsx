@@ -222,3 +222,20 @@ it("reports financial failures rather than silently clearing the badge", async (
   const state = setup(FinanceNotificationSource);
   await waitFor(() => expect(state.feed().error).toBe(true));
 });
+
+it.each([FinanceNotificationSource, HealthNotificationSource])('reduces closed polling and refreshes on opening without duplicate initial reads', async (Component) => {
+  vi.useFakeTimers({shouldAdvanceTime:true});
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const publish = vi.fn();
+  const make = (active) => <QueryClientProvider client={client}><Component user={{id:'owner'}} today="2026-12-01" now={Date.now()} publish={publish} navigate={()=>{}} client={client} active={active} /></QueryClientProvider>;
+  const root = render(make(false));
+  const read = Component === FinanceNotificationSource ? loadFinanceNotifications : listHealth;
+  await waitFor(()=>expect(read).toHaveBeenCalledTimes(1));
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(read).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(240000);
+  expect(read).toHaveBeenCalledTimes(2);
+  root.rerender(make(true));
+  await waitFor(()=>expect(read).toHaveBeenCalledTimes(3));
+  root.unmount();client.clear();vi.useRealTimers();
+});

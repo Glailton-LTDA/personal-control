@@ -31,6 +31,7 @@ export function createQueryServer() {
     ]) {
       query[method] = (...args) => {
         server.calls.push([table, method, ...args]);
+        if (method === "range") request.range = args;
         if (["insert", "upsert", "update", "delete"].includes(method)) {
           request.operation = method;
           request.payload = args[0];
@@ -77,6 +78,7 @@ export function createQueryServer() {
             data = server.tables[table].filter(matches);
           } else if (request.operation === "delete")
             server.tables[table] = rows.filter((row) => !matches(row));
+          if (server.respectRange && request.range && request.operation === "select") data = data.slice(request.range[0], request.range[1] + 1);
           if (server.emptyWrites && request.operation !== "select") data = [];
           return { data: request.single ? data[0] || null : data, error: null };
         })

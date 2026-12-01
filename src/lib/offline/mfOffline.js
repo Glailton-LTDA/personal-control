@@ -1,5 +1,6 @@
 import { db, generateUUID, MF_OFFLINE_TABLES } from './db';
 import { requireOfflineIdentity, offlineIdentity, queueOwner } from './owner';
+import { withQueueLock } from './syncMonitor';
 
 /**
  * Offline do módulo Minhas Finanças (Fase 9).
@@ -281,9 +282,14 @@ export async function mfMutate({ table, action, id = null, ids = null, payload =
 /** Zera o cache local do Minhas Finanças (troca de usuário, etc.). */
 export async function clearMfCache() {
   const owner = await requireOfflineIdentity();
-  const pending = await db.sync_queue.toArray();
-  if (pending.some((entry) => queueOwner(entry) === owner)) throw new Error('mf_pending_offline_changes');
-  return Promise.all(MF_OFFLINE_TABLES.map((table) => db[table].where('user_id').equals(owner).delete()));
+  return withQueueLock(`mf-snapshot:${owner}`, () =>
+    db.transaction('rw', [...MF_OFFLINE_TABLES.map((table) => db[table]), db.sync_queue, db.cache_meta], async () => {
+      const pending = await db.sync_queue.toArray();
+      if (pending.some((entry) => queueOwner(entry) === owner)) throw new Error('mf_pending_offline_changes');
+      await Promise.all(MF_OFFLINE_TABLES.map((table) => db[table].where('user_id').equals(owner).delete()));
+      await db.cache_meta.where('owner_id').equals(owner).delete();
+    })
+  );
 }
 
 /** Backups representam dados confirmados no servidor, nunca uma fila local pendente. */
@@ -294,4 +300,5 @@ export async function assertNoPendingMfWrites() {
   if (pending.some((entry) => entry.table_name?.startsWith('mf_') && queueOwner(entry) === owner)) {
     throw new Error('mf_pending_offline_changes');
   }
+  return owner;
 }

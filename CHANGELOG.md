@@ -4,6 +4,19 @@ Este arquivo registra todas as alterações notáveis feitas no projeto **Person
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-01
+
+### Melhorado
+- **Performance (PC-005)**: módulos e formulário financeiro carregados sob demanda; tela de login deixa de antecipar o pacote de gráficos.
+- Leituras de preferências financeiras e contas compartilhadas por usuário/perfil. Uma edição local preserva os dados durante a hidratação remota.
+- Cópia offline financeira completa reutilizada entre recargas por dez minutos, com metadados por usuário no IndexedDB, invalidação ao limpar cache e projeções explícitas das tabelas canônicas.
+- Sino fechado passa a consultar a cada cinco minutos; aberto mantém um minuto e atualiza ao abrir. Push permanece no fluxo existente.
+- Investimentos usa histórico paginado e colunas explícitas, recalculando mudanças de período sem baixar tudo novamente. Selecionar o primeiro carro não repete a busca de carros e compartilhamentos.
+
+### Técnico
+- Orçamentos de JavaScript inicial e de requisições incluídos no CI. Comparação reproduzível com dados sintéticos em `docs/performance.md`.
+- Sem migrations Supabase ou novas dependências. Índices e políticas RLS mantidos; metadados locais de cache na versão 9 do IndexedDB.
+
 ## [2.10.0] - 2026-11-30
 
 ### Adicionado

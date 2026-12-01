@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './lib/supabase';
 import Login from './components/Login';
-import Dashboard from './components/Dashboard';
+const Dashboard = React.lazy(() => import('./components/Dashboard'));
 import PullToRefresh from './components/PullToRefresh';
 import { useTranslation } from 'react-i18next';
 import { reconcilePushAccount, unsubscribeDevicePush } from './lib/push';
@@ -9,7 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { setOfflineIdentity } from './lib/offline/owner';
 
 function App() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [session, setSession] = useState(null);
   const [isRecovering, setIsRecovering] = useState(false);
@@ -77,7 +77,7 @@ function App() {
   return (
     <>
       <PullToRefresh />
-      <Dashboard key={session.user.id} user={session.user} />
+      <React.Suspense fallback={<div role="status">{t('common.loading')}</div>}><Dashboard key={session.user.id} user={session.user} /></React.Suspense>
     </>
   );
 }

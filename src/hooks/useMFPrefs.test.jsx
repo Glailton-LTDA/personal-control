@@ -126,3 +126,17 @@ describe('useMFPrefs — preferências sincronizadas entre aparelhos', () => {
     await waitFor(() => expect(result.current.prefs.accountsSort).toBe('name'));
   });
 });
+
+it('shares one preference read among multiple consumers and retains a local edit during hydration', async () => {
+  supabase.from.mockClear();
+  let complete;
+  const pending = new Promise((resolve) => { complete = resolve; });
+  supabase.from.mockReturnValue({select:()=>({eq:()=>({maybeSingle:()=>pending})})});
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const wrapper = ({children}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const {result} = renderHook(()=>({first:useMFPrefs({id:'u1'}),second:useMFPrefs({id:'u1'})}),{wrapper});
+  expect(supabase.from).toHaveBeenCalledTimes(1);
+  act(()=>result.current.first.save({accountsSort:'balance_desc'}));
+  complete({data:{data:REMOTO},error:null});
+  await waitFor(()=>expect(result.current.second.prefs.accountsSort).toBe('balance_desc'));
+});

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { listHealth, dismissHealth } from "../../lib/health";
 import { useHealthReminderSync } from "../../hooks/useHealth";
@@ -13,15 +13,24 @@ function usePublishFeed(id, feed, publish) {
   }, [id, feed, publish]);
 }
 
+function useRefreshOnOpen(active, ready, refetch) {
+  const previous = useRef(active);
+  useEffect(() => {
+    if (active && !previous.current && ready) refetch();
+    previous.current = active;
+  }, [active, ready, refetch]);
+}
+
 export function HealthNotificationSource({
   user,
   navigate,
   publish,
   client,
   now,
+  active = true,
 }) {
   const uid = user.id;
-  const sync = useHealthReminderSync(uid);
+  const sync = useHealthReminderSync(uid, active ? 60000 : 300000);
   const query = useInfiniteQuery({
     queryKey: ["health", uid, "notification-feed"],
     initialPageParam: 0,
@@ -32,9 +41,11 @@ export function HealthNotificationSource({
     enabled: sync.isSuccess,
     staleTime: 30000,
     gcTime: 0,
-    refetchInterval: 60000,
+    refetchInterval: active ? 60000 : 300000,
     retry: 1,
   });
+  const refreshOnOpen = query.refetch;
+  useRefreshOnOpen(active, sync.isSuccess, refreshOnOpen);
   const dismiss = useMutation({
     mutationFn: (id) => dismissHealth(uid, id),
     onSuccess: () => client.invalidateQueries({ queryKey: ["health", uid] }),
@@ -98,15 +109,17 @@ export function HealthNotificationSource({
   return null;
 }
 
-export function FinanceNotificationSource({ user, navigate, publish, today }) {
+export function FinanceNotificationSource({ user, navigate, publish, today, active = true }) {
   const query = useQuery({
     queryKey: ["mf-global-notifications", user.id, today],
     queryFn: () => loadFinanceNotifications(user.id, today),
     staleTime: 60000,
     gcTime: 0,
-    refetchInterval: 60000,
+    refetchInterval: active ? 60000 : 300000,
     retry: 1,
   });
+  const refreshOnOpen = query.refetch;
+  useRefreshOnOpen(active, true, refreshOnOpen);
   const feed = useMemo(
     () => ({
       items: (query.data?.reminders || []).map((row) => ({

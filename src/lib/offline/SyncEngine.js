@@ -6,6 +6,7 @@ import { mfSelectAll } from './mfOffline';
 import { recoverTripQueue, serializeTripRow } from './tripsPayload';
 import { MF_ATOMIC_QUEUE, sendMfAtomicOperation } from './mfAtomic';
 import { withQueueLock, recordQueueSync, syncFailure } from './syncMonitor';
+import { withMfSnapshot, MF_SNAPSHOT_COLUMNS } from './mfSnapshot';
 
 export class MusicSyncProvider {
   constructor(userId) {
@@ -140,11 +141,16 @@ export class MfSyncProvider {
   }
 
   async pull() {
+    return withMfSnapshot(this.userId, () => this.pullSnapshot());
+  }
+
+  async pullSnapshot() {
     const results = {};
+    let complete = true;
     for (const table of MF_SYNC_TABLES) {
-      if (await offlineIdentity() !== this.userId) return results;
+      if (await offlineIdentity() !== this.userId) return { rows: results, complete: false };
       const { data, error } = await mfSelectAll(table, () => {
-        const query = supabase.from(table).select('*').eq('user_id', this.userId);
+        const query = supabase.from(table).select(MF_SNAPSHOT_COLUMNS[table]).eq('user_id', this.userId);
         return table === 'mf_transaction_tags'
           ? query.order('transaction_id').order('tag_id')
           : query.order('id');
@@ -155,8 +161,8 @@ export class MfSyncProvider {
       if (!tableDb) continue;
       // Sem apagar mudanças ainda na fila (nem o cache de outras contas).
       const pending = await db.sync_queue.toArray();
-      if (pending.some((entry) => (entry.table_name === table || entry.table_name === MF_ATOMIC_QUEUE) && queueOwner(entry) === this.userId)) continue;
-      if (await offlineIdentity() !== this.userId) return results;
+      if (pending.some((entry) => (entry.table_name === table || entry.table_name === MF_ATOMIC_QUEUE) && queueOwner(entry) === this.userId)) { complete = false; continue; }
+      if (await offlineIdentity() !== this.userId) return { rows: results, complete: false };
       await db.transaction('rw', tableDb, async () => {
         await tableDb.where('user_id').equals(this.userId).delete();
         for (const row of rows) {
@@ -168,7 +174,7 @@ export class MfSyncProvider {
       });
       results[table] = rows;
     }
-    return results;
+    return { rows: results, complete };
   }
 }
 

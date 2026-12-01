@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getHealth, listHealth, refreshHealthReminders } from '../lib/health';
 
-export function useHealthReminderSync(userId) {
+export function useHealthReminderSync(userId, interval = 60000) {
   return useQuery({
     queryKey: ['health', userId, 'reminder-sync'],
     queryFn: () => refreshHealthReminders(userId),
     enabled: Boolean(userId),
     gcTime: 0,
     staleTime: 30000,
-    refetchInterval: 60000,
+    refetchInterval: interval,
     retry: 1,
   });
 }

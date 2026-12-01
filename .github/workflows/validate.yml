@@ -62,6 +62,8 @@ jobs:
           COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/check-changed-coverage.mjs
       - run: npm run build
+      - name: Check initial JavaScript budget
+        run: node scripts/check-initial-assets.mjs
 
   browser:
     name: Application and global push browser tests
