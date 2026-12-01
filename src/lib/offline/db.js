@@ -130,6 +130,9 @@ db.version(8).stores({
   mf_invoices: 'id, card_id, user_id, close_date',
 });
 
+// Device-local metadata, cleared together with the IndexedDB cache.
+db.version(9).stores({ cache_meta: 'key,owner_id' });
+
 /**
  * Tabelas do Minhas Finanças replicadas no Dexie (cache de leitura).
  * mf_import_* ficam de fora (exigem conexão) e mf_restore_points não é

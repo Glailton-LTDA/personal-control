@@ -10,6 +10,7 @@ import { useMFProfileScope } from './mfProfileContext';
 import { useNotificationSettings } from './useFinance';
 import { mfSelect, mfSelectAll, mfMutate, isOffline, assertNoPendingMfWrites } from '../lib/offline/mfOffline';
 import { generateUUID } from '../lib/offline/db';
+import { expireMfSnapshot } from '../lib/offline/mfSnapshot';
 import { executeMfAtomicOperation, prepareCardPaymentOperation } from '../lib/offline/mfAtomic';
 
 /** Evento interno: uma instância de `useMFPrefs` avisa as outras. */
@@ -740,25 +741,22 @@ const scopeDelta = (tx, scope) => {
  * Queries
  * ──────────────────────────────────────────────────────────── */
 
+export async function loadMFAccounts(owner, profileId) {
+  if (!owner) return [];
+  const { data, error } = await mfSelectAll('mf_accounts', () => {
+    let query = supabase.from('mf_accounts').select('id,user_id,profile_id,name,account_type,initial_balance,color,icon,image_url,closing_day,due_day,credit_limit,sort_order,is_active,created_at,updated_at,currency,archived_at,card_brand,group_id,ignore_in_totals,linked_account_id,closing_dynamic,due_business_days').eq('user_id', owner).order('sort_order').order('id');
+    if (profileId) query = query.eq('profile_id', profileId);
+    return query;
+  }, { filter: byProfile(profileId), sort: bySortOrder });
+  if (error) throw error;
+  return data ?? [];
+}
 export function useMFAccounts(user, { allProfiles = false } = {}) {
   const activeProfile = useMFProfileScope();
   const profileId = allProfiles ? null : activeProfile;
   return useQuery({
-    queryKey: ['mf-accounts', user?.id, profileId ?? 'all'],
-    enabled: !!user?.id,
-    queryFn: async () => {
-      const { data, error } = await mfSelectAll(
-        'mf_accounts',
-        () => {
-          let query = supabase.from('mf_accounts').select('id,user_id,profile_id,name,account_type,initial_balance,color,icon,image_url,closing_day,due_day,credit_limit,sort_order,is_active,created_at,updated_at,currency,archived_at,card_brand,group_id,ignore_in_totals,linked_account_id,closing_dynamic,due_business_days').eq('user_id', user.id).order('sort_order').order('id');
-          if (profileId) query = query.eq('profile_id', profileId);
-          return query;
-        },
-        { filter: byProfile(profileId), sort: bySortOrder }
-      );
-      if (error) throw error;
-      return data ?? [];
-    },
+    queryKey: ['mf-accounts', user?.id, profileId ?? 'all'], enabled: !!user?.id,
+    queryFn: () => loadMFAccounts(user.id, profileId),
   });
 }
 
@@ -781,6 +779,7 @@ export function useMFAccountTypes(user) {
 
 /** Resumo do mês: linhas de contas com movimentações (usado no Resumo e em Contas). */
 export function useMFMonthSummary(user, monthKey) {
+  const queryClient = useQueryClient();
   const profileId = useMFProfileScope();
   return useQuery({
     queryKey: ['mf-month-summary', user?.id, monthKey, profileId ?? 'all'],
@@ -792,17 +791,10 @@ export function useMFMonthSummary(user, monthKey) {
       const flowStart = monthBounds(shiftMonth(monthKey, -5)).start;
 
       // Perfil: filtra contas (as movimentações são derivadas por conta).
-      const accounts = await mfSelect(
-        'mf_accounts',
-        () => {
-          let query = supabase.from('mf_accounts').select('*').order('sort_order');
-          if (profileId) query = query.eq('profile_id', profileId);
-          return query;
-        },
-        { filter: byProfile(profileId), sort: bySortOrder }
-      );
-      if (accounts.error) throw accounts.error;
-      const accRows = accounts.data ?? [];
+      const accRows = await queryClient.fetchQuery({
+        queryKey: ['mf-accounts', user.id, profileId ?? 'all'],
+        queryFn: () => loadMFAccounts(user.id, profileId), staleTime: 300000,
+      });
       const inScopeIds = new Set(accRows.map((acc) => acc.id));
 
       // Agregados no servidor (RPC mf_month_summary): evita baixar as
@@ -1320,6 +1312,7 @@ export function useMFLancamentos(
  * estar num perfil/mês diferente ao mesmo tempo, sem se atropelar.
  */
 export function useMFPrefs(user) {
+  const queryClient = useQueryClient();
   const [prefs, setPrefs] = useState(() => readPrefsLocal());
   const prefsRef = useRef(prefs);
   const dirtyRef = useRef(false);
@@ -1331,15 +1324,17 @@ export function useMFPrefs(user) {
     let cancelled = false;
     (async () => {
       try {
-        const { data, error } = await supabase
-          .from('mf_user_prefs')
-          .select('data')
-          .eq('user_id', user.id)
-          .maybeSingle();
-        if (cancelled || error || !data?.data) return;
+        const remote = await queryClient.fetchQuery({
+          queryKey: ['mf-ui-prefs', user.id], staleTime: 300000, retry: false,
+          queryFn: async () => {
+            const { data, error } = await supabase.from('mf_user_prefs').select('data').eq('user_id', user.id).maybeSingle();
+            if (error) throw error;
+            return data?.data || null;
+          },
+        });
+        if (cancelled || !remote) return;
         // Mexeu localmente enquanto carregava: a conta não sobrescreve.
         if (dirtyRef.current) return;
-        const remote = data.data;
         if (JSON.stringify(remote) === JSON.stringify(readPrefsLocal())) return;
         writePrefsLocal(remote);
         prefsRef.current = remote;
@@ -1352,7 +1347,7 @@ export function useMFPrefs(user) {
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [user?.id, queryClient]);
 
   // Várias instâncias do hook convivem na mesma tela (cadastro de conta,
   // modal de transferência, Resumo). Quem salva avisa as outras para a
@@ -1360,13 +1355,14 @@ export function useMFPrefs(user) {
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const onPrefsChanged = (event) => {
-      if (!event?.detail) return;
-      prefsRef.current = event.detail;
-      setPrefs(event.detail);
+      if (event?.detail?.owner !== user?.id) return;
+      dirtyRef.current = true;
+      prefsRef.current = event.detail.prefs;
+      setPrefs(event.detail.prefs);
     };
     window.addEventListener(MF_PREFS_EVENT, onPrefsChanged);
     return () => window.removeEventListener(MF_PREFS_EVENT, onPrefsChanged);
-  }, []);
+  }, [user?.id]);
 
   // Local → servidor: grava na hora no cache e envia (com folga) para a
   // conta, para os outros aparelhos pegarem.
@@ -1374,11 +1370,15 @@ export function useMFPrefs(user) {
     (patch) => {
       dirtyRef.current = true;
       const next = { ...prefsRef.current, ...patch };
+      if (user?.id) {
+        queryClient.cancelQueries({ queryKey: ['mf-ui-prefs', user.id], exact: true });
+        queryClient.setQueryData(['mf-ui-prefs', user.id], next);
+      }
       prefsRef.current = next;
       writePrefsLocal(next);
       setPrefs(next);
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent(MF_PREFS_EVENT, { detail: next }));
+        window.dispatchEvent(new CustomEvent(MF_PREFS_EVENT, { detail: { owner: user?.id, prefs: next } }));
       }
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
@@ -1399,7 +1399,7 @@ export function useMFPrefs(user) {
         }
       }, 700);
     },
-    [user?.id]
+    [user?.id, queryClient]
   );
 
   useEffect(
@@ -4776,6 +4776,7 @@ export function useRunMFImport() {
         .eq('id', batch.id);
       if (updError) throw updError;
 
+      if (created.length) await expireMfSnapshot(user.id).catch(() => {});
       return { batch, imported: created.length };
     },
     onSuccess: invalidate,
@@ -5274,9 +5275,10 @@ export function useRestoreMFRestorePoint() {
   const invalidate = useInvalidateAll();
   return useMutation({
     mutationFn: async (point) => {
-      await assertNoPendingMfWrites();
+      const owner = await assertNoPendingMfWrites();
       const { data, error } = await supabase.rpc('mf_restore_snapshot', { p_point: point.id });
       if (error) throw error;
+      await expireMfSnapshot(owner).catch(() => {});
       return data;
     },
     onSuccess: invalidate,
