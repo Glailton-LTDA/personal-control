@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from './lib/supabase';
 import Login from './components/Login';
 const Dashboard = React.lazy(() => import('./components/Dashboard'));
@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { reconcilePushAccount, unsubscribeDevicePush } from './lib/push';
 import { useQueryClient } from '@tanstack/react-query';
 import { setOfflineIdentity } from './lib/offline/owner';
+import { activateBrowserOwner } from './lib/browserOwner';
 
 function App() {
   const { t, i18n } = useTranslation();
@@ -14,22 +15,24 @@ function App() {
   const [session, setSession] = useState(null);
   const [isRecovering, setIsRecovering] = useState(false);
 
+  const currentUser = useRef();
+  const acceptSession = useCallback((next) => {
+    const nextUser = next?.user?.id || null;
+    activateBrowserOwner(nextUser);
+    setOfflineIdentity(nextUser);
+    if (currentUser.current !== nextUser) queryClient.clear();
+    currentUser.current = nextUser;
+    setSession(next);
+  }, [queryClient]);
+
   useEffect(() => {
     // Detecta se é um link de recuperação no carregamento inicial
     if (window.location.hash.includes('type=recovery')) {
       setIsRecovering(true);
     }
 
-    let currentUser;
     let authEventReceived = false;
     let active = true;
-    const acceptSession = (next) => {
-      const nextUser = next?.user?.id || null;
-      setOfflineIdentity(nextUser);
-      if (currentUser !== undefined && currentUser !== nextUser) queryClient.clear();
-      currentUser = nextUser;
-      setSession(next);
-    };
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (active && !authEventReceived) acceptSession(session);
     });
@@ -37,6 +40,7 @@ function App() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
       authEventReceived = true;
       if (event === 'PASSWORD_RECOVERY') {
         setIsRecovering(true);
@@ -49,7 +53,7 @@ function App() {
     });
 
     return () => { active = false; subscription.unsubscribe(); };
-  }, [queryClient]);
+  }, [acceptSession]);
 
   const userId = session?.user?.id;
   useEffect(() => {
@@ -62,7 +66,7 @@ function App() {
       <>
         <PullToRefresh />
         <Login
-          onLogin={(user) => { setOfflineIdentity(user.id); setSession({ user }); }}
+          onLogin={(user) => acceptSession({ user })}
           recoveryMode={isRecovering}
           onRecoveryComplete={() => {
             setIsRecovering(false);

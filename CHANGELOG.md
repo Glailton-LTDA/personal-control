@@ -4,6 +4,16 @@ Este arquivo registra todas as alterações notáveis feitas no projeto **Person
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-01
+
+### Segurança
+- **PC-006 (primeira etapa)**: rascunhos e referências privadas de navegação são removidos no logout e na troca de conta, preservando rascunhos no F5 da mesma sessão e filas offline não sincronizadas.
+- Abertura de anexos falha de forma fechada: valida origem/caminho, exige sessão local e descarta respostas após troca de conta, sem retornar URLs antigas em caso de erro.
+- Migração canônica restringe linhas de chaves privadas cifradas e configurações financeiras ao proprietário; mantém consulta autenticada apenas da chave pública para compartilhamento.
+- Políticas restritivas para arquivos de partituras e anexos financeiros limitam acesso ao proprietário, mesmo com permissões legadas amplas. RPC de artistas usa search_path fixo e proprietário autenticado.
+- Testes PostgreSQL isolados e de navegador adicionados. Auditoria de compartilhamentos e referências legadas continua em andamento; ver `docs/security-audit.md`.
+
+
 ## [2.11.0] - 2026-12-01
 
 ### Melhorado
