@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render as testingRender, act } from '@testing-library/react';
+import { render as testingRender, act, screen } from '@testing-library/react';
 import Dashboard from './Dashboard';
 import { Coins } from 'lucide-react';
 import React from 'react';
@@ -54,6 +54,7 @@ vi.mock('lucide-react', () => {
   const mockIcon = (name) => ({ ...props }) => <div data-testid={`icon-${name}`} {...props} />;
   return {
     Coins: mockIcon('coins'),
+    RefreshCw: mockIcon('refresh-cw'),
     CalendarDays: mockIcon('calendar-days'),
     HeartPulse: mockIcon('heart-pulse'),
     TrendingUp: mockIcon('trending-up'),
@@ -108,6 +109,7 @@ vi.mock('lucide-react', () => {
 });
 
 function render(ui) { return testingRender(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>); }
+vi.mock('./SyncCenter', () => ({ default: () => <div data-testid="sync-center-view" /> }));
 vi.mock('./MyDay/MyDay', () => ({ default: () => null }));
 
 // Mock sub-components
@@ -129,6 +131,12 @@ describe('Dashboard Navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+  });
+
+  it('opens the sync center from its dedicated settings route', async () => {
+    await act(async () => { render(<Dashboard user={mockUser} />); });
+    await act(async () => { window.dispatchEvent(new CustomEvent('set-active-tab', { detail: { tab: 'settings/sync' } })); });
+    expect(await screen.findByTestId('sync-center-view')).toBeVisible();
   });
 
   it('updates activeTab when set-active-tab event is dispatched', async () => {

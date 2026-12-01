@@ -1,0 +1,61 @@
+{
+  "syncCenter": {
+    "title": "Central de sincronização",
+    "open": "Abrir central",
+    "scope": "Pendências offline de Minhas Finanças, Viagens e Músicas neste aparelho. Os demais módulos salvam diretamente no servidor.",
+    "connection": "Conexão do aparelho",
+    "online": "Online",
+    "offline": "Offline",
+    "pending": "Alterações pendentes",
+    "failures": "Com falha",
+    "lastSuccess": "Último envio completo da fila",
+    "never": "Ainda não registrado",
+    "offlineHint": "Sem conexão. As alterações permanecem neste aparelho até serem enviadas.",
+    "legacy": "Há operações antigas sem autor identificado. Elas estão preservadas e não serão enviadas pela sua conta.",
+    "error": "Não foi possível consultar ou enviar a fila local. Suas alterações foram preservadas.",
+    "refresh": "Consultar novamente",
+    "loading": "Consultando pendências locais…",
+    "filter": "Módulo",
+    "empty": "Nenhuma alteração pendente neste aparelho. Isso não confirma que todos os dados do servidor foram baixados.",
+    "noResults": "Nenhuma pendência neste módulo.",
+    "blocked": "Requer nova tentativa",
+    "failed": "Falha no envio",
+    "waiting": "Aguardando envio",
+    "lastAttempt": "Última tentativa: {{date}}",
+    "retry": "Tentar novamente",
+    "pagination": "Páginas de pendências",
+    "previous": "Anterior",
+    "next": "Próxima",
+    "page": "Página {{current}} de {{total}}",
+    "sending": "Enviando…",
+    "send": "Enviar pendências (até 100)",
+    "modules": {
+      "all": "Todos os módulos",
+      "mf": "Minhas Finanças",
+      "trips": "Viagens",
+      "music": "Músicas",
+      "other": "Outros"
+    },
+    "actions": {
+      "insert": "Criação de registro",
+      "update": "Atualização de registro",
+      "delete": "Exclusão de registro",
+      "rpc": "Operação financeira",
+      "other": "Operação não reconhecida"
+    },
+    "reasons": {
+      "permission": "Verifique seu acesso ao registro antes de tentar novamente.",
+      "conflict": "Um relacionamento ou alteração no servidor impediu o envio.",
+      "unsupported": "Esta operação não é compatível com o sincronizador.",
+      "unknown": "O envio não foi confirmado. Tente novamente quando houver conexão.",
+      "dependency": "Uma alteração anterior deste registro precisa ser enviada primeiro."
+    }
+  },
+  "nav": {
+    "sub": {
+      "settings": {
+        "sync": "Central de sincronização"
+      }
+    }
+  }
+}
