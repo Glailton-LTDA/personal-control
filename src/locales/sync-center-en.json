@@ -1,0 +1,61 @@
+{
+  "syncCenter": {
+    "title": "Sync center",
+    "open": "Open sync center",
+    "scope": "Offline changes from My Finances, Trips and Music on this device. Other modules save directly to the server.",
+    "connection": "Device connection",
+    "online": "Online",
+    "offline": "Offline",
+    "pending": "Pending changes",
+    "failures": "Failed",
+    "lastSuccess": "Last completed queue upload",
+    "never": "Not recorded yet",
+    "offlineHint": "Offline. Changes stay on this device until they are uploaded.",
+    "legacy": "Some older operations have no identified author. They are preserved and will not be sent by your account.",
+    "error": "Unable to read or send the local queue. Your changes were preserved.",
+    "refresh": "Check again",
+    "loading": "Reading local changes…",
+    "filter": "Module",
+    "empty": "No pending changes on this device. This does not confirm that all server data has been downloaded.",
+    "noResults": "No pending changes in this module.",
+    "blocked": "Retry required",
+    "failed": "Upload failed",
+    "waiting": "Waiting to upload",
+    "lastAttempt": "Last attempt: {{date}}",
+    "retry": "Retry",
+    "pagination": "Pending changes pages",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {{current}} of {{total}}",
+    "sending": "Uploading…",
+    "send": "Upload pending changes (up to 100)",
+    "modules": {
+      "all": "All modules",
+      "mf": "My Finances",
+      "trips": "Trips",
+      "music": "Music",
+      "other": "Other"
+    },
+    "actions": {
+      "insert": "Create record",
+      "update": "Update record",
+      "delete": "Delete record",
+      "rpc": "Financial operation",
+      "other": "Unknown operation"
+    },
+    "reasons": {
+      "permission": "Check your access to the record before retrying.",
+      "conflict": "A relationship or server change prevented the upload.",
+      "unsupported": "This operation is not supported by the sync engine.",
+      "unknown": "The upload was not confirmed. Retry when connected.",
+      "dependency": "An earlier change to this record must be uploaded first."
+    }
+  },
+  "nav": {
+    "sub": {
+      "settings": {
+        "sync": "Sync center"
+      }
+    }
+  }
+}

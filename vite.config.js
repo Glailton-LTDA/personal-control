@@ -13,7 +13,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('/node_modules/')) return;
-          if (/\/node_modules\/(react|react-dom)\//.test(id)) return 'react-vendor';
+          if (/\/node_modules\/(react|react-dom|use-sync-external-store)\//.test(id)) return 'react-vendor';
           if (id.includes('/node_modules/recharts/')) return 'recharts-vendor';
           if (id.includes('/node_modules/@supabase/')) return 'supabase-vendor';
           if (/\/node_modules\/(lucide-react|framer-motion)\//.test(id)) return 'ui-vendor';

@@ -148,43 +148,11 @@ describe('Settings Component', () => {
     expect(screen.queryByTestId('section-notifications')).toBeNull();
   });
 
-  it('renders Database & Sync card and handles manual sync', async () => {
-    const mockSelect = vi.fn().mockReturnThis();
-    const mockSingle = vi.fn().mockResolvedValue({ 
-      data: { recipient_email: 'test@example.com', bcc_email: '', skip_email_modal: false, skip_confirmations: false, auto_send_on_paid: false }, 
-      error: null 
-    });
-    
-    vi.mocked(supabase.from).mockReturnValue({
-      select: mockSelect,
-      eq: vi.fn().mockReturnThis(),
-      single: mockSingle,
-    });
-
-    await act(async () => {
-      render(
-        <QueryClientProvider client={queryClient}>
-          <Settings 
-            user={mockUser} 
-            menuOrder={mockMenuOrder} 
-            setMenuOrder={vi.fn()} 
-            menuItems={mockMenuItems} 
-            activeTab="settings-general" 
-          />
-        </QueryClientProvider>
-      );
-    });
-
-    expect(screen.getByTestId('section-sync')).toBeDefined();
-    expect(screen.getAllByText('Online').length).toBe(2);
-    expect(screen.getByText('3')).toBeDefined();
-
-    const syncButton = screen.getByRole('button', { name: /Sincronizar Agora/i });
-    await act(async () => {
-      await userEvent.click(syncButton);
-    });
-
-    expect(mockSyncFn).toHaveBeenCalled();
+  it('links to the sync center without downloading every module', async () => {
+    render(<QueryClientProvider client={queryClient}><Settings user={mockUser} menuOrder={mockMenuOrder} setMenuOrder={vi.fn()} menuItems={mockMenuItems} activeTab="settings-general" /></QueryClientProvider>);
+    expect(await screen.findByRole('link', { name: 'syncCenter.open' })).toHaveAttribute('href', '/settings/sync');
+    expect(mockSyncFn).not.toHaveBeenCalled();
+    expect(mockQueueCount).not.toHaveBeenCalled();
   });
 
   it('renders visible modules toggle and handles module visibility changes', async () => {

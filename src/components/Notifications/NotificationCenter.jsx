@@ -79,6 +79,7 @@ export default function NotificationCenter({
         React.createElement(Source, {
           key: id,
           user,
+          active: open,
           client,
           navigate,
           publish,

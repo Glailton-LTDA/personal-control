@@ -36,16 +36,6 @@ import { readMonthKey, writeMonthKey, requestNewAccount, clearNewAccountRequest,
 const PROFILE_STORAGE_KEY = 'mf_active_profile';
 
 /**
- * Intervalo mínimo entre dois pulls completos das tabelas mf_* (o
- * download que enche o cache offline do módulo). Entre um pull e outro,
- * abrir o módulo só esvazia a fila de escritas offline — baixar tudo de
- * novo a cada abertura custava uma segunda varredura da tabela de
- * lançamentos por sessão.
- */
-const MF_SYNC_INTERVAL_MS = 10 * 60 * 1000;
-let lastMfPullAt = 0;
-
-/**
  * Container do módulo "Minhas Finanças".
  * `screen` corresponde à sub-aba ativa (ex.: "accounts", "cards", "resumo").
  * `detailId` é o id da conta/cartão em detalhe (quando a URL é
@@ -143,10 +133,8 @@ export default function MinhasFinancas({ user, refreshKey, screen = 'resumo', de
     // ele acontece no máximo uma vez a cada MF_SYNC_INTERVAL_MS por
     // sessão. Entre um pull e outro, o sync só esvazia a fila de escritas
     // offline — sem refazer o download inteiro a cada abertura do módulo.
-    const now = Date.now();
-    const shouldPull = now - lastMfPullAt >= MF_SYNC_INTERVAL_MS;
-    if (shouldPull) lastMfPullAt = now;
-    engine.sync({ pull: shouldPull }).catch(() => {});
+    // The provider persists its successful owner-scoped snapshot timestamp in IndexedDB.
+    engine.sync({ pull: true }).catch(() => {});
     // Invalida só as queries do MF (e só quando o pull foi deste módulo):
     // um invalidateQueries() global refazia o fetch de todos os módulos
     // (finance, viagens, música) a cada sincronização — mais uma onda de

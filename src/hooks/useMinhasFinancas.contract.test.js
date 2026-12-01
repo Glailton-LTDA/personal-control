@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({
   profile: null,
   offline: false,
   rpc: vi.fn(),
-  client: { invalidateQueries: vi.fn() },
+  client: { invalidateQueries: vi.fn(), fetchQuery: (options) => options.queryFn() },
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (options) => ({

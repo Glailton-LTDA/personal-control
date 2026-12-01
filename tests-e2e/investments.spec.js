@@ -46,6 +46,10 @@ test.describe('Investments Module', () => {
 
       if (method === 'GET') {
         if (url.includes('investment_records')) {
+          // Match PostgREST pagination: the single fixture exists only on page one.
+          if (Number(new URL(url).searchParams.get('offset') || 0) > 0) {
+            return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+          }
           return route.fulfill({
             status: 200,
             contentType: 'application/json',
@@ -121,6 +125,13 @@ test.describe('Investments Module', () => {
   });
 
   test('should display investment dashboard with charts', async ({ page }) => {
+    const historyEnd = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname.endsWith('/investment_records') &&
+        url.searchParams.get('user_id') === 'eq.user-123' &&
+        url.searchParams.get('offset') === '1' &&
+        response.status() === 200;
+    });
     // Navega para Investimentos via Launchpad
     await page.getByTestId('launchpad-item-investments').click({ force: true });
     
@@ -134,6 +145,7 @@ test.describe('Investments Module', () => {
     // Verifica se os dados mockados aparecem (Patrimônio Total)
     // O valor 5.000,00 deve estar formatado como R$ 5.000,00 ou similar
     await expect(page.getByText(/Patrimônio Total|Total Assets/i)).toBeVisible();
+    expect(await (await historyEnd).json()).toEqual([]);
     await expect(page.getByText(/5\.?000,00/)).toBeVisible({ timeout: 10000 });
   });
 
@@ -163,6 +175,9 @@ test.describe('Investments Module', () => {
       const method = route.request().method();
       
       if (method === 'GET') {
+        if (Number(new URL(url).searchParams.get('offset') || 0) > 0) {
+          return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+        }
         if (url.includes('select=final_balance') || url.includes('order=record_date.desc')) {
           return route.fulfill({
             status: 200,

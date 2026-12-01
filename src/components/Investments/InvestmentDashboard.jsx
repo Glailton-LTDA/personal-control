@@ -3,7 +3,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
   AreaChart, Area, PieChart, Pie, Cell, Legend
 } from 'recharts';
-import { supabase } from '../../lib/supabase';
+import { useInvestmentRecords } from '../../hooks/useInvestmentRecords';
 import { TrendingUp, Wallet, Calendar, Filter, ArrowUpRight, TrendingDown, Layers, Eye, EyeOff, BarChart2, PieChart as PieChartIcon, Building2 } from 'lucide-react';
 import { motion as Motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +19,7 @@ const GRADIENTS = {
 export default function InvestmentDashboard({ user, showValues = true, onToggleValues }) {
   const { t, i18n } = useTranslation();
   const [data, setData] = useState([]);
+  const { data: records } = useInvestmentRecords(user?.id);
   const [selectedYear, setSelectedYear] = useState(() => {
     const saved = localStorage.getItem('investment_dashboard_year');
     return saved ? Number(saved) : new Date().getFullYear();
@@ -157,29 +158,11 @@ export default function InvestmentDashboard({ user, showValues = true, onToggleV
     });
   }, [selectedYear, selectedMonth, i18n.language]);
 
-  const fetchData = useCallback(async () => {
-    const { data: records, error } = await supabase
-      .from('investment_records')
-      .select(`
-        *,
-        investment_accounts (
-          *,
-          institution:investment_institutions(name),
-          type:investment_account_types(name)
-        )
-      `)
-      .order('record_date', { ascending: true });
-
-    if (!error && records) {
-      processData(records);
-    }
-  }, [processData]);
-
+  useEffect(() => { if (records) processData(records); }, [records, processData]);
   useEffect(() => {
     localStorage.setItem('investment_dashboard_year', selectedYear);
     localStorage.setItem('investment_dashboard_month', selectedMonth === 0 ? 'all' : selectedMonth);
-    fetchData();
-  }, [user, selectedYear, selectedMonth, fetchData]);
+  }, [selectedYear, selectedMonth]);
 
   const formatCurrency = (val) => {
     if (!showValues) return `${t('common.currency_symbol', 'R$')} ••••••`;

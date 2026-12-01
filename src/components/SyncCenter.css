@@ -1,0 +1,97 @@
+.sync-center {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  min-width: 0;
+}
+.sync-center-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.sync-center-heading h2 {
+  margin: 0;
+}
+.sync-center > p,
+.sync-center-items p,
+.sync-center-items time {
+  color: var(--text-muted);
+}
+.sync-center p {
+  overflow-wrap: anywhere;
+}
+.sync-center-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 1rem;
+  margin-block: 1.25rem;
+}
+.sync-center-summary .glass-card {
+  padding: 1.25rem;
+  min-width: 0;
+}
+.sync-center-summary span {
+  color: var(--text-muted);
+}
+.sync-center-summary strong {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 1.5rem;
+  margin-top: 0.5rem;
+}
+.sync-center-summary .sync-center-date {
+  font-size: 1rem;
+}
+.sync-center-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+.sync-center-filter select {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.sync-center-items {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.sync-center-items li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: center;
+  padding: 1.25rem;
+}
+.sync-center-items li > * {
+  min-width: 0;
+}
+.sync-center-items p {
+  margin-block: 0.4rem;
+}
+.sync-center-items button,
+.sync-center-pagination button {
+  min-height: 44px;
+  white-space: normal;
+}
+.sync-center-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+@media (max-width: 600px) {
+  .sync-center-items li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sync-center-items button {
+    width: 100%;
+  }
+}
