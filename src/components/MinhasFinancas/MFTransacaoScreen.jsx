@@ -1094,6 +1094,7 @@ export default function MFTransacaoScreen({
       user_id: user.id,
       account_id: form.account_id,
       type: isEstorno ? 'DESPESA' : form.type,
+      ...(form.type === 'TRANSFERENCIA' ? { transfer_account_id: tx?.transfer_account_id ?? null } : {}),
       description: form.description.trim(),
       amount: each * sign,
       payment_date: form.payment_date,
