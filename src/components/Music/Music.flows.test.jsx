@@ -1,3 +1,4 @@
+import { setOfflineIdentity } from '../../lib/offline/owner';
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
 import {
   render,
@@ -107,6 +108,7 @@ const song = {
   content: "C Am",
 };
 beforeEach(async () => {
+  setOfflineIdentity('owner');
   state.server = createQueryServer();
   state.rows = [
     song,

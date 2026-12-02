@@ -1,3 +1,4 @@
+import { setOfflineIdentity } from './owner';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   getTripsFromDexie,
@@ -26,6 +27,7 @@ import {
 } from './db';
 
 beforeEach(async () => {
+  setOfflineIdentity('user-123');
   await clearTripsCache();
 });
 
@@ -71,6 +73,7 @@ describe('Dexie Trips Offline DB helpers', () => {
   });
 
   describe('Trip Expenses CRUD', () => {
+    beforeEach(async () => { await putTripInDexie({id:tripId,user_id:userId,title:'Parent'}); });
     it('should store, retrieve and sort expenses', async () => {
       await putTripExpenseInDexie({ id: 'e1', trip_id: tripId, user_id: userId, date: '2026-07-02', amount: 50 });
       await putTripExpenseInDexie({ id: 'e2', trip_id: tripId, user_id: userId, date: '2026-07-03', amount: 100 });
@@ -93,6 +96,7 @@ describe('Dexie Trips Offline DB helpers', () => {
   });
 
   describe('Trip Itinerary CRUD', () => {
+    beforeEach(async () => { await putTripInDexie({id:tripId,user_id:userId,title:'Parent'}); });
     it('should store, retrieve and sort itinerary items by day ASC, then time ASC', async () => {
       await putTripItineraryInDexie({ id: 'i1', trip_id: tripId, day: 2, time: '14:00', activity: 'Lunch' });
       await putTripItineraryInDexie({ id: 'i2', trip_id: tripId, day: 1, time: '09:00', activity: 'Arrival' });
@@ -115,6 +119,7 @@ describe('Dexie Trips Offline DB helpers', () => {
   });
 
   describe('Trip Checklists and Items CRUD', () => {
+    beforeEach(async () => { await putTripInDexie({id:tripId,user_id:userId,title:'Parent'}); });
     it('should handle checklists CRUD', async () => {
       await putTripChecklistInDexie({ id: 'c1', trip_id: tripId, title: 'Luggage' });
       
@@ -129,6 +134,7 @@ describe('Dexie Trips Offline DB helpers', () => {
 
     it('should handle checklist items CRUD', async () => {
       const checklistId = 'c1';
+      await putTripChecklistInDexie({id:checklistId,trip_id:tripId,user_id:userId,title:'Parent'});
       await putTripChecklistItemInDexie({ id: 'item1', checklist_id: checklistId, task: 'Pack shirts', completed: false });
 
       const items = await getTripChecklistItemsFromDexie(checklistId);
@@ -142,6 +148,7 @@ describe('Dexie Trips Offline DB helpers', () => {
   });
 
   describe('Trip Categories and Shares CRUD', () => {
+    beforeEach(async () => { await putTripInDexie({id:tripId,user_id:userId,title:'Parent'}); });
     it('should handle categories CRUD', async () => {
       await putTripCategoryInDexie({ id: 'cat1', user_id: userId, name: 'Food' });
 

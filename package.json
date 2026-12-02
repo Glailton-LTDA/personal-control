@@ -14,7 +14,7 @@
     "test:ui": "vitest --ui",
     "test:e2e": "playwright test && playwright test --config=playwright.push.config.js",
     "test:e2e:push": "playwright test --config=playwright.push.config.js",
-    "test:security": "vitest run src/tests/securityIsolation.database.test.js src/lib/browserOwner.test.js src/lib/supabase.test.js src/tests/mfSecurity.database.test.js src/tests/authIsolation.test.jsx src/tests/financeAiLimits.test.js src/lib/offline/ownership.test.js src/components/MinhasFinancas/mfCsvSecurity.test.js",
+    "test:security": "vitest run src/tests/sharedIsolation.database.test.js src/lib/offline/cacheIsolation.test.js src/tests/financeEmailSecurity.test.js src/tests/financeEmailDelivery.test.js src/tests/securityIsolation.database.test.js src/lib/browserOwner.test.js src/lib/supabase.test.js src/tests/mfSecurity.database.test.js src/tests/authIsolation.test.jsx src/tests/financeAiLimits.test.js src/lib/offline/ownership.test.js src/components/MinhasFinancas/mfCsvSecurity.test.js",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {

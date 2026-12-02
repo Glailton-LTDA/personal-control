@@ -1,3 +1,4 @@
+import { setOfflineIdentity } from '../lib/offline/owner';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -57,6 +58,7 @@ function wrapper({ children }) {
 
 describe('useOfflineSongs — listagem sem o texto da cifra', () => {
   beforeEach(async () => {
+  setOfflineIdentity('u1');
     vi.clearAllMocks();
     await db.music_songs.clear();
   });

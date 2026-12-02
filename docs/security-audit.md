@@ -1,6 +1,6 @@
 # PC-006 — Segurança e isolamento dos dados
 
-Auditoria iniciada em 01/12/2026, sobre a develop após a versão 2.11.0. Esta é a **primeira etapa**, preparada na versão 2.12.0; a PC-006 permanece em andamento. Não é uma certificação de segurança de todos os módulos.
+Auditoria iniciada em 01/12/2026, sobre a develop após a versão 2.11.0. Correções preparadas na versão **2.12.0**, em revisão no PR #148, sem integração nem publicação autorizadas. Não é uma certificação de segurança de todos os módulos.
 
 ## Método e limites
 
@@ -22,7 +22,7 @@ Os catálogos confirmaram RLS habilitado em todas as tabelas públicas consultad
 
 A limpeza de navegador **não apaga IndexedDB nem filas pendentes**. Esses dados continuam sujeitos às verificações de identidade existentes. Os testes verificam que logout bloqueia o acesso da aplicação sem destruir alterações não enviadas. Isso não equivale a criptografar o armazenamento contra alguém com acesso ao perfil do navegador ou às ferramentas de desenvolvedor.
 
-Uma contagem agregada confirmou **zero objetos sem proprietário** nos buckets de partituras e anexos financeiros, sem retornar nomes, caminhos ou conteúdo de arquivos.
+Uma contagem agregada confirmou **zero objetos sem proprietário** nos buckets de partituras e anexos financeiros, sem retornar nomes, caminhos ou conteúdo de arquivos. A contagem de recibos de viagem fora do padrão canônico também retornou zero no projeto inspecionado.
 
 ## Contratos preservados
 
@@ -39,23 +39,45 @@ Uma contagem agregada confirmou **zero objetos sem proprietário** nos buckets d
 - `src/tests/authIsolation.test.jsx` e `src/lib/browserOwner.test.js`: logout, troca direta de conta, renovação de token, resposta inicial atrasada e armazenamento indisponível.
 - `src/lib/supabase.test.js`: URLs externas, esquemas executáveis, bucket incorreto, resposta malformada, erro de permissão, ausência de sessão e troca de conta durante assinatura.
 - `tests-e2e/security_session.spec.js`: rascunho no F5, logout real do cliente, bloqueio de identidade e preservação da fila sintética.
+- `src/tests/sharedIsolation.database.test.js`: baseline canônico, ambas as migrações, READ/WRITE, dono real, revogação, preservação de autor, referências legítimas/indevidas e arquivos compartilhados.
+- `src/lib/offline/cacheIsolation.test.js`: IDs de outra conta, marcador de leitura compartilhada, troca de sessão durante resposta e isolamento de PDFs com o mesmo ID.
+- `src/tests/financeEmailSecurity.test.js` e `financeEmailDelivery.test.js`: autorização antes do envio, limites, escape, traduções, preservação do segredo e respostas do provedor; sem rede real.
 - A coleta global/diferencial, lint, build, scanner de segredos e testes de navegador continuam obrigatórios. Resultados medidos constam do PR; não há redução de thresholds.
 
 ## Migração e publicação
 
-`supabase/migrations/20261201184145_security_data_isolation.sql` é transacional, não reescreve dados e precisa passar pelas validações antes da publicação. **Não foi aplicada em produção durante a auditoria.** As correções do cliente não substituem sua aplicação. Após publicar, conferir a action de migração e validar as políticas no catálogo; verificar também compatibilidade de clientes ativos que consultem chaves diretamente.
+As migrações `supabase/migrations/20261201184145_security_data_isolation.sql` e `supabase/migrations/20261202013718_shared_resource_isolation.sql` são transacionais, não reescrevem dados e precisam passar pelas validações antes da publicação. **Não foi aplicada em produção durante a auditoria.** As correções do cliente não substituem sua aplicação. Após publicar, conferir a action de migração e validar as políticas no catálogo; verificar também compatibilidade de clientes ativos que consultem chaves diretamente.
 
-## Auditoria ainda pendente para concluir PC-006
+## Continuação: compartilhamentos, referências e cache
 
-- Exercitar contratos de compartilhamento READ/WRITE em Carros, Viagens, Listas e Notas, inclusive alteração dos campos de convite e revogação de acesso. Há políticas legadas amplas que precisam de testes específicos, não apenas de comparação com o ID do proprietário.
-- Ampliar a matriz de referências entre registros nos módulos legados, preservando compartilhamentos legítimos. Finanças novas e Guia médico já possuem suítes de ownership, mas elas não demonstram cobertura de todas as referências legadas.
-- Verificar cache de partituras/viagens e downloads em andamento no ciclo completo de troca de conta, além das filas e rascunhos cobertos nesta etapa.
-- Revisar os endpoints Edge externos e autorização de e-mail/integrações além dos lembretes já testados, e registrar bloqueios de acesso/configuração eventualmente encontrados.
-- Validar proteção de senhas vazadas e dependências/compartilhamentos dos clientes ativos; nenhuma configuração global de Auth foi alterada nesta entrega.
+- A segunda migração, `20261202013718_shared_resource_isolation.sql`, separa leitura e escrita em políticas de Carros (registros de serviços/manutenção), Viagens (incluindo despesas, roteiro e checklists), Listas e Notas. O dono continua controlando exclusão dos contêineres; WRITE permite editar o conteúdo autorizado, sem transferir a propriedade. Convites de carro PENDING permitem aceitar/rejeitar uma vez; convites revogados não podem ser reaceitos. Viagens e Listas mantêm o contrato atual de compartilhamento imediato em PENDING, pois não existe aceite nesses fluxos; REJECTED não concede acesso.
+- Convites exigem o dono real do recurso. O e-mail do remetente vem do JWT assinado. As verificações também desconsideram convites antigos com remetente incompatível com o dono, sem apagar registros históricos.
+- As funções auxiliares privilegiadas ficam no schema privado `pc_security`, com search_path vazio, retorno booleano e ator fixado em auth.uid(). Não são endpoints RPC públicos. A necessidade de SECURITY DEFINER é evitar recursão das políticas e verificar o dono real sem reabrir tabelas; anon não tem uso/execução.
+- Referências de conta/instituição/tipo de investimento e de gênero/música/repertório são conferidas no banco. Notas e itens colaborativos não podem ser movidos para um contêiner sem permissão. Atualizações de clientes antigos que enviam o editor como user_id preservam o autor original dos filhos compartilhados.
+- Arquivos de viagem seguem a permissão da viagem pelo caminho canônico `receipts/<UUID>/<arquivo>`; ser o uploader não reabre acesso após revogação. O dono da viagem pode consultar recibos enviados por colaboradores.
+- Leituras do cache de músicas exigem a identidade ativa. Viagens compartilhadas recebem apenas um marcador local do leitor que recebeu o snapshot autenticado; um refresh autorizado remove marcadores de concessões ausentes. Respostas de outra sessão não gravam concessões nem retornam dados à nova conta. O marcador não é enviado ao servidor nem substitui RLS.
+- O cache de PDFs passa ao IndexedDB principal, versão 10, com chave composta por proprietário e música. O cache legado `PersonalControlMusic` não contém proprietário verificável: não é reutilizado nem apagado automaticamente. **Partituras locais antigas podem precisar que o usuário selecione o arquivo novamente.** Isso evita atribuir arquivos privados à conta errada.
+- Revogação offline não pode ser conhecida antes de uma nova comunicação com o servidor. O banco bloqueia novas operações imediatamente; o cache compartilhado é invalidado na próxima leitura autorizada. Logout bloqueia os leitores locais sem destruir a fila pendente. Dados já baixados não podem ser revogados retroativamente.
+
+## Endpoints e compatibilidade do envio de e-mail
+
+A inspeção somente de código da função publicada mostrou que ela recebia dados estruturados, renderizava o comprovante, usava `GOOGLE_SCRIPT_SECRET` e gravava um log privado do envio. O código antigo do repositório não refletia esse contrato. A implementação mantém dados, template, segredo e auditoria privada do envio; não registra destinatário, assunto ou resposta do provedor em logs técnicos.
+
+O handler valida a sessão com auth.getUser **antes de qualquer envio**, limita a entrada a 64 KiB, aceita apenas campos conhecidos e renderiza texto escapado. O template tem traduções pt/en/es, com idioma enviado pelo cliente; chamadas legadas usam português. O cliente Supabase usa o JWT do usuário e a chave pública, nunca service_role. O gateway usa verify_jwt=false porque o handler faz a validação explícita antes do efeito; ausência de token, token inválido ou método indevido não invocam o provedor. CORS OPTIONS é permitido sem efeito de dados.
+
+A função finance-ai já valida o usuário, preserva RLS e usa o orçamento transacional existente; sua revisão remove respostas financeiras e erros brutos dos logs técnicos. Os lembretes mantêm seus verificadores de CRON_SECRET e testes existentes. Nenhum endpoint foi invocado contra serviços reais para testar e nenhum e-mail real foi enviado.
+
+A action de publicação inclui o endpoint de e-mail depois das migrações. O código testável de handler, template e entrega participa da cobertura global e diferencial, sem reduzir os limites. A composição do entrypoint é conferida por Deno. Os testes usam provedor simulado.
+
+## Configuração e validação de publicação ainda pendentes
+
+- A proteção contra senhas vazadas continua desativada no projeto. Deve ser habilitada pelo responsável nas configurações de Auth se disponível no plano, verificando eventual custo e compatibilidade. Nenhuma configuração de conta/plano, senha ou credencial foi alterada por esta auditoria.
+- As duas migrações e as funções **ainda não foram publicadas**. Conferir a action de migração/deploy e os catálogos quando houver autorização para integração em main.
+- Conferir clientes legados ativos antes da publicação, especialmente seleção direta de chaves de outros usuários e recibos com caminhos fora do padrão. Não foram removidos campos ou criados contratos de negócio diferentes para Android/web.
 
 ## Advisor: interpretação
 
-O advisor apontou `get_artists_by_letter` com search_path mutável, corrigido pela migração. Os 13 avisos de RPCs SECURITY DEFINER autenticadas não provam falha: parte desses endpoints precisa de execução privilegiada com verificações internas; não revogar o acesso indiscriminadamente.
+O advisor apontou `get_artists_by_letter` com search_path mutável, corrigido pela primeira migração proposta. Os 13 avisos de RPCs SECURITY DEFINER autenticadas não provam falha: parte desses endpoints precisa de execução privilegiada com verificações internas; não revogar o acesso indiscriminadamente.
 
 As duas tabelas com RLS sem políticas (`mf_private.payment_operations` e `mf_ai_usage`) ficam fechadas ao cliente e são usadas por fluxos privilegiados. Não abrir políticas apenas para remover um aviso.
 

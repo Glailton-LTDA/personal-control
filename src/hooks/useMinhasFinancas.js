@@ -2065,7 +2065,7 @@ export function useBulkMFTransactions() {
  * `email_sent`. Retorna a função `sendReceipt({ tx, categoryName, to })`.
  */
 export function useMFSendReceiptEmail() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { data: settings } = useNotificationSettings();
   const updateTx = useUpdateMFTransaction();
   return async ({ tx, categoryName = '', to = null }) => {
@@ -2084,6 +2084,7 @@ export function useMFSendReceiptEmail() {
       const { error } = await supabase.functions.invoke('send-finance-email', {
         body: {
           to: dest,
+          language: i18n?.resolvedLanguage || i18n?.language || 'pt-BR',
           subject: t(subjectKey, { desc: tx.description }),
           data: {
             description: tx.description,

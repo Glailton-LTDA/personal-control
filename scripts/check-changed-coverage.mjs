@@ -8,9 +8,9 @@ if (!/^[a-zA-Z0-9][a-zA-Z0-9/_.^~-]*$/.test(base)) throw new Error('Invalid cove
 const baseline = git('rev-parse', '--verify', `${base}^{commit}`);
 const coverage = JSON.parse(readFileSync('coverage/coverage-final.json', 'utf8'));
 const changes = new Map();
-const production = (file) => /^src\/.*\.(js|jsx)$/.test(file) && !/\.(test|spec)\.(js|jsx)$/.test(file) && !file.startsWith('src/tests/');
+const production = (file) => /^src\/.*\.(js|jsx)$/.test(file) && !/\.(test|spec)\.(js|jsx)$/.test(file) && !file.startsWith('src/tests/') || /^supabase\/functions\/send-finance-email\/(handler|template|delivery)\.ts$/.test(file);
 let file;
-for (const line of git('diff', '--unified=0', '--diff-filter=AM', baseline, '--', 'src').split('\n')) {
+for (const line of git('diff', '--unified=0', '--diff-filter=AM', baseline, '--', 'src', 'supabase/functions/send-finance-email').split('\n')) {
   if (line.startsWith('+++ b/')) {
     file = line.slice(6);
     if (production(file)) changes.set(file, new Set());
@@ -22,7 +22,7 @@ for (const line of git('diff', '--unified=0', '--diff-filter=AM', baseline, '--'
     for (let n = start; n < start + count; n++) changes.get(file).add(n);
   }
 }
-for (const candidate of git('ls-files', '--others', '--exclude-standard', '--', 'src').split('\n').filter(production)) {
+for (const candidate of git('ls-files', '--others', '--exclude-standard', '--', 'src', 'supabase/functions/send-finance-email').split('\n').filter(production)) {
   changes.set(candidate, new Set(readFileSync(candidate, 'utf8').split('\n').map((_, i) => i + 1)));
 }
 const totals = Object.fromEntries(['lines','statements','functions','branches'].map((key) => [key, []]));

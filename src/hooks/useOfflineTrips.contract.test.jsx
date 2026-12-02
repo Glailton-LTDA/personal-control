@@ -1,3 +1,4 @@
+import { setOfflineIdentity } from '../lib/offline/owner';
 import React from "react";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -70,6 +71,7 @@ const mount = (hook, ...args) =>
     ),
   });
 beforeEach(async () => {
+  setOfflineIdentity("owner");
   client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -270,6 +272,8 @@ describe("trip reads and local fallback", () => {
       it(`${name} returns the expected collection when ${mode}`, async () => {
         remote.mode = mode;
         remote.value = mode === "success" ? [row] : null;
+        if(table!=='trips' && table!=='trip_categories') await db.trips.put({id:'trip',user_id:'owner',title:'Parent'});
+        if(table==='trip_checklist_items') await db.trip_checklists.put({id:'checklist',trip_id:'trip',user_id:'owner',title:'Parent'});
         await db[table].put(row);
         const { result } = mount(hooks[name], ...args);
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -377,4 +381,28 @@ describe("trip RLS payloads", () => {
     ].sort());
     expect(await db.trip_itinerary.get('created-id')).toMatchObject(queued);
   });
+});
+
+describe('offline trip mutations require the authenticated author before any effect',()=>{
+ for(const [name,table,payload] of entities){
+  for(const operation of ['Create','Update','Delete']){
+   const hook=hooks[`useOffline${operation}${name}`];
+   if(!hook) continue;
+   for(const identity of [null,'other']) it(`${operation}${name} rejects ${identity===null?'logout':'a different session'}`,async()=>{
+    setOfflineIdentity(identity);
+    const {result}=mount(hook,'owner','trip');
+    const input=operation==='Delete'?'existing':operation==='Update'?{id:'existing',...(typeof payload==='string'?{name:payload}:payload)}:payload;
+    await act(async()=>{
+     await expect(result.current.mutateAsync(input)).rejects.toThrow(identity===null?'offline_auth_required':'offline_owner_mismatch');
+    });
+    expect(remote.calls).toEqual([]);expect(remote.enqueue).not.toHaveBeenCalled();
+    expect(await db[table].count()).toBe(0);
+   });
+  }
+ }
+});
+
+it.each([null,'other'])('root trip reads reject session %s without requesting data',async(identity)=>{
+ setOfflineIdentity(identity);const {result}=mount(hooks.useOfflineTrips,'owner');
+ await waitFor(()=>expect(result.current.isError).toBe(true));expect(remote.calls).toEqual([]);
 });

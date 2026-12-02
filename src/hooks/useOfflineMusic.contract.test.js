@@ -1,3 +1,4 @@
+import { setOfflineIdentity } from '../lib/offline/owner';
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 import * as hooks from "./useOfflineMusic";
 import {
@@ -48,6 +49,7 @@ const tables = [
   "music_chords",
 ];
 beforeEach(async () => {
+  setOfflineIdentity("owner");
   await Promise.all(tables.map((t) => db[t].clear()));
   state.options = null;
   state.data = undefined;
@@ -79,13 +81,13 @@ async function seed() {
 }
 describe("offline music catalog", () => {
   it("reads genres and chords from the real local database", async () => {
-    await putMusicGenre({ id: "rock", name: "Rock" });
-    await putMusicChord({ id: "c", chord_name: "C" });
+    await putMusicGenre({ id: "rock", name: "Rock", user_id: "owner" });
+    await putMusicChord({ id: "c", chord_name: "C", user_id: "owner" });
     expect(await hooks.useOfflineGenres().queryFn()).toEqual([
-      { id: "rock", name: "Rock" },
+      { id: "rock", name: "Rock", user_id: "owner" },
     ]);
     expect(await hooks.useOfflineChords().queryFn()).toEqual([
-      { id: "c", chord_name: "C" },
+      { id: "c", chord_name: "C", user_id: "owner" },
     ]);
   });
   it("stores, updates and removes setlist relations while invalidating both views", async () => {

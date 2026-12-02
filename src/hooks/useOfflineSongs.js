@@ -1,13 +1,14 @@
+import { requireOfflineIdentity, offlineIdentity } from '../lib/offline/owner';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
-import { getMusicSong, putMusicSong, removeMusicSong, generateUUID, fetchSongsFromDexie, db } from '../lib/offline/db';
+import { getMusicSong, putMusicSong, removeMusicSong, generateUUID, fetchSongsFromDexie, getAllMusicGenres } from '../lib/offline/db';
 import { SyncEngine } from '../lib/offline/SyncEngine';
 import { MUSIC_SONG_LIST_COLUMNS, mergeSongCache } from '../lib/offline/musicQueries';
 
 async function enrichSongsWithGenres(result) {
   try {
-    const genres = await db.music_genres.toArray();
+    const genres = await getAllMusicGenres();
     const genreMap = new Map(genres.map(g => [g.id, g]));
     const enrichedData = result.data.map(song => ({
       ...song,
@@ -59,6 +60,7 @@ export function useOfflineSongs(userId, filters = {}) {
   const query = useQuery({
     queryKey,
     queryFn: async () => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         const localResult = await fetchSongsFromDexie(userId, filters);
         return enrichSongsWithGenres(localResult);
@@ -137,6 +139,7 @@ export function useOfflineCreateSong(userId) {
 
   return useMutation({
     mutationFn: async (payload) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const id = generateUUID();
       const song = {
         id,
@@ -157,7 +160,7 @@ export function useOfflineCreateSong(userId) {
       await putMusicSong(song);
 
       const engine = new SyncEngine(userId, { providers: ['music'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('music_songs').insert({
             id,
@@ -200,6 +203,7 @@ export function useOfflineUpdateSong(userId) {
 
   return useMutation({
     mutationFn: async ({ id, ...payload }) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const existing = await getMusicSong(id);
       const updated = {
         ...existing,
@@ -209,7 +213,7 @@ export function useOfflineUpdateSong(userId) {
       await putMusicSong(updated);
 
       const engine = new SyncEngine(userId, { providers: ['music'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('music_songs')
             .update({ ...payload, updated_at: updated.updated_at })
@@ -245,10 +249,11 @@ export function useOfflineDeleteSong(userId) {
 
   return useMutation({
     mutationFn: async (id) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       await removeMusicSong(id);
 
       const engine = new SyncEngine(userId, { providers: ['music'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { error } = await supabase.from('music_songs').delete().eq('id', id);
           if (error) {
