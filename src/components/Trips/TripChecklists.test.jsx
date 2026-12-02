@@ -1,3 +1,4 @@
+import { setOfflineIdentity } from '../../lib/offline/owner';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -45,8 +46,11 @@ describe('TripChecklists', () => {
   const mockTrip = { id: 'trip-456', title: 'Viagem Teste' };
 
   beforeEach(async () => {
+  setOfflineIdentity('user-123');
     vi.clearAllMocks();
     await clearTripsCache();
+    const { db } = await import('../../lib/offline/db');
+    await db.trips.put({...mockTrip,user_id:mockUser.id});
     queryClient.clear();
   });
 

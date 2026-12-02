@@ -1021,6 +1021,7 @@ describe('Tela de Lançamentos (Fase 3)', () => {
       expect(supabase.functions.invoke).toHaveBeenCalledWith('send-finance-email', {
         body: {
           to: 'dest@test.com',
+          language: 'pt-BR',
           subject: 'minhasfinancas.email_subject_expense',
           data: {
             description: 'Supermercado Extra',

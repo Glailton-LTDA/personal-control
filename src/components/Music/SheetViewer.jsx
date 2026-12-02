@@ -1,69 +1,15 @@
+import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Download, Upload, AlertCircle, Bookmark, Highlighter, Type, Save, Trash2, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Edit, ExternalLink, Play, Pause, X, Maximize2, Minimize2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import toast from 'react-hot-toast';
 
-// Nome da base de dados IndexedDB
-const DB_NAME = 'PersonalControlMusic';
-const STORE_NAME = 'local_sheets';
-
-// Inicializa o banco de dados IndexedDB de forma assíncrona
-function openIndexedDB() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    
-    request.onupgradeneeded = (e) => {
-      const db = e.target.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'song_id' });
-      }
-    };
-    
-    request.onsuccess = (e) => resolve(e.target.result);
-    request.onerror = (e) => reject(e.target.error);
-  });
-}
-
-// Salva arquivo no cache do IndexedDB
-async function saveToCache(songId, blob, filename) {
-  const db = await openIndexedDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readwrite');
-    const store = transaction.objectStore(STORE_NAME);
-    const request = store.put({ song_id: songId, blob, filename, updated_at: new Date().toISOString() });
-    
-    request.onsuccess = () => resolve();
-    request.onerror = (e) => reject(e.target.error);
-  });
-}
-
-// Recupera arquivo do cache
-async function getFromCache(songId) {
-  const db = await openIndexedDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readonly');
-    const store = transaction.objectStore(STORE_NAME);
-    const request = store.get(songId);
-    
-    request.onsuccess = (e) => resolve(e.target.result);
-    request.onerror = (e) => reject(e.target.error);
-  });
-}
-
-// Remove arquivo do cache
-async function removeFromCache(songId) {
-  const db = await openIndexedDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readwrite');
-    const store = transaction.objectStore(STORE_NAME);
-    const request = store.delete(songId);
-    
-    request.onsuccess = () => resolve();
-    request.onerror = (e) => reject(e.target.error);
-  });
-}
+import { saveSheet, readSheet, removeSheet } from '../../lib/offline/sheetCache';
+import { getSignedUrl } from '../../lib/supabase';
+import { offlineIdentity } from '../../lib/offline/owner';
 
 export default function SheetViewer({ song, user, onEdit = null }) {
+  const { t } = useTranslation();
   const [pdfDoc, setPdfDoc] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
@@ -299,18 +245,12 @@ export default function SheetViewer({ song, user, onEdit = null }) {
     try {
       if (song.storage_type === 'cloud') {
         // Busca do Supabase Storage
-        const { data, error } = await supabase.storage
-          .from('music_sheets')
-          .createSignedUrl(song.file_path, 3600);
-
-        if (error || !data?.signedUrl) {
-          throw new Error('Falha ao gerar URL de acesso ao Storage do Supabase.');
-        }
-        
-        loadPDFFromUrl(data.signedUrl);
+        const signedUrl = await getSignedUrl('music_sheets',song.file_path);
+        if (signedUrl && await offlineIdentity() === user.id) loadPDFFromUrl(signedUrl);
+        else throw new Error(t('common.error'));
       } else {
         // Busca do cache do IndexedDB
-        const cached = await getFromCache(song.id);
+        const cached = await readSheet(user.id, song.id);
         if (cached) {
           const blobUrl = URL.createObjectURL(cached.blob);
           pdfBlobUrlRef.current = blobUrl;
@@ -320,12 +260,11 @@ export default function SheetViewer({ song, user, onEdit = null }) {
           setLoading(false);
         }
       }
-    } catch (err) {
-      console.error(err);
-      setErrorMsg(err.message || 'Erro ao carregar arquivo de partitura.');
+    } catch {
+      setErrorMsg(t('common.error'));
       setLoading(false);
     }
-  }, [song, loadPDFFromUrl]);
+  }, [song, user.id, loadPDFFromUrl, t]);
 
   const adjustZoomToFit = useCallback(() => {
     if (!pdfDoc || !scrollRef.current) return;
@@ -480,7 +419,7 @@ export default function SheetViewer({ song, user, onEdit = null }) {
     setLoading(true);
     try {
       // Salva no IndexedDB
-      await saveToCache(song.id, file, file.name);
+      await saveSheet(user.id, song.id, file, file.name);
       
       // Revoga o blob URL anterior se existir
       if (pdfBlobUrlRef.current) {
@@ -608,7 +547,7 @@ export default function SheetViewer({ song, user, onEdit = null }) {
       return;
     }
     try {
-      await removeFromCache(song.id);
+      await removeSheet(user.id, song.id);
       setPdfDoc(null);
       if (pdfBlobUrlRef.current) {
         URL.revokeObjectURL(pdfBlobUrlRef.current);

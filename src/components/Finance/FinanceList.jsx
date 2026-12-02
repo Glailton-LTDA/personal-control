@@ -165,7 +165,7 @@ export default function FinanceList({ refreshKey, onEdit, user, showValues = tru
     try {
       setEmailLoading(true);
       const { error: fnError } = await supabase.functions.invoke('send-finance-email', {
-        body: { to: recipientEmail, subject: `${item.type === 'RECEITA' ? t('finances.revenue', 'Receita') : t('finances.expense', 'Despesa')} ${t('finances.registered', 'registrada')}: ${item.description}`, data: item, bcc: notificationSettings?.bcc_email }
+        body: { to: recipientEmail, language: i18n?.resolvedLanguage || i18n?.language || 'pt-BR', subject: `${item.type === 'RECEITA' ? t('finances.revenue', 'Receita') : t('finances.expense', 'Despesa')} ${t('finances.registered', 'registrada')}: ${item.description}`, data: item, bcc: notificationSettings?.bcc_email }
       });
       if (fnError) throw fnError;
       

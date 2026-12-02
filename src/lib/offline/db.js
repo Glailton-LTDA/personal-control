@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import { requireOfflineIdentity, offlineIdentity } from './owner';
 
 // Nome novo para abandonar o banco corrompido pela tentativa de upgrade v3
 const DB_NAME = 'PersonalControlOffline_v4';
@@ -132,6 +133,7 @@ db.version(8).stores({
 
 // Device-local metadata, cleared together with the IndexedDB cache.
 db.version(9).stores({ cache_meta: 'key,owner_id' });
+db.version(10).stores({ sheet_blobs: '[owner_id+song_id],owner_id' });
 
 /**
  * Tabelas do Minhas Finanças replicadas no Dexie (cache de leitura).
@@ -167,13 +169,32 @@ db.open().catch((err) => {
   console.error('Offline database unavailable; existing data preserved', err);
 });
 
+// UI reads never accept a caller-supplied owner as proof of authorization.
+async function scopedRead(read) {
+  const owner = await requireOfflineIdentity();
+  const result = await read(owner);
+  if (await offlineIdentity() !== owner) throw new Error('offline_session_changed');
+  return result;
+}
+const visibleTrip = (trip, owner) => trip && (trip.user_id === owner || trip._cache_reader === owner);
+
+// Authorized server snapshots bind shared trip access to the requesting account.
+export async function cacheAuthorizedTrips(owner, rows) {
+  if (!owner || await offlineIdentity() !== owner) throw new Error('offline_session_changed');
+  await db.transaction('rw', db.trips, async () => {
+    await db.trips.filter((row) => row._cache_reader === owner).modify((row) => { delete row._cache_reader; });
+    for (const row of rows) await db.trips.put({ ...row, _cache_reader: owner });
+    if (await offlineIdentity() !== owner) throw new Error('offline_session_changed');
+  });
+}
+
 // Helpers - Music
 export function getMusicSongs(userId) {
-  return db.music_songs.where('user_id').equals(userId).toArray();
+  return scopedRead((owner) => owner === userId ? db.music_songs.where('user_id').equals(owner).toArray() : []);
 }
 
 export function getMusicSong(id) {
-  return db.music_songs.get(id);
+  return scopedRead(async (owner) => { const row = await db.music_songs.get(id); return row?.user_id === owner ? row : undefined; });
 }
 
 export function putMusicSong(song) {
@@ -188,7 +209,7 @@ export function removeMusicSong(id) {
 }
 
 export function getMusicSetlists(userId) {
-  return db.music_setlists.where('user_id').equals(userId).toArray();
+  return scopedRead((owner) => owner === userId ? db.music_setlists.where('user_id').equals(owner).toArray() : []);
 }
 
 export function putMusicSetlist(setlist) {
@@ -203,7 +224,7 @@ export function removeMusicSetlist(id) {
 }
 
 export function getMusicSetlistSongs(setlistId) {
-  return db.music_setlist_songs.where('setlist_id').equals(setlistId).toArray();
+  return scopedRead(async (owner) => { const parent = await db.music_setlists.get(setlistId); return parent?.user_id === owner ? db.music_setlist_songs.where('setlist_id').equals(setlistId).toArray() : []; });
 }
 
 export function putMusicSetlistSong(relation) {
@@ -220,7 +241,7 @@ export function removeMusicSetlistSong(setlistId, songId) {
 }
 
 export function getAllMusicGenres() {
-  return db.music_genres.toArray();
+  return scopedRead((owner) => db.music_genres.filter((row) => row.user_id === owner).toArray());
 }
 
 export function putMusicGenre(genre) {
@@ -228,7 +249,7 @@ export function putMusicGenre(genre) {
 }
 
 export function getAllMusicChords() {
-  return db.music_chords.toArray();
+  return scopedRead((owner) => db.music_chords.filter((row) => row.user_id === owner).toArray());
 }
 
 export function putMusicChord(chord) {
@@ -237,13 +258,13 @@ export function putMusicChord(chord) {
 
 // Helpers - Trips
 export async function getTripsFromDexie() {
-  const trips = await db.trips.toArray();
+  const trips = await scopedRead((owner) => db.trips.filter((row) => visibleTrip(row, owner)).toArray());
   // Sort by start_date DESC
   return trips.sort((a, b) => (b.start_date || '').localeCompare(a.start_date || ''));
 }
 
 export function getTripFromDexie(id) {
-  return db.trips.get(id);
+  return scopedRead(async (owner) => { const row = await db.trips.get(id); return visibleTrip(row,owner) ? row : undefined; });
 }
 
 export function putTripInDexie(trip) {
@@ -258,7 +279,7 @@ export function removeTripFromDexie(id) {
 }
 
 export async function getTripExpensesFromDexie(tripId) {
-  const expenses = await db.trip_expenses.where('trip_id').equals(tripId).toArray();
+  const expenses = await scopedRead(async (owner) => visibleTrip(await db.trips.get(tripId),owner) ? db.trip_expenses.where('trip_id').equals(tripId).toArray() : []);
   // Sort by date DESC
   return expenses.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 }
@@ -275,7 +296,7 @@ export function removeTripExpenseFromDexie(id) {
 }
 
 export async function getTripItineraryFromDexie(tripId) {
-  const itinerary = await db.trip_itinerary.where('trip_id').equals(tripId).toArray();
+  const itinerary = await scopedRead(async (owner) => visibleTrip(await db.trips.get(tripId),owner) ? db.trip_itinerary.where('trip_id').equals(tripId).toArray() : []);
   // Sort by day ASC, then time ASC
   return itinerary.sort((a, b) => {
     if (a.day !== b.day) return (a.day || 0) - (b.day || 0);
@@ -295,7 +316,7 @@ export function removeTripItineraryFromDexie(id) {
 }
 
 export function getTripChecklistsFromDexie(tripId) {
-  return db.trip_checklists.where('trip_id').equals(tripId).toArray();
+  return scopedRead(async (owner) => visibleTrip(await db.trips.get(tripId),owner) ? db.trip_checklists.where('trip_id').equals(tripId).toArray() : []);
 }
 
 export function putTripChecklistInDexie(checklist) {
@@ -310,7 +331,7 @@ export function removeTripChecklistFromDexie(id) {
 }
 
 export function getTripChecklistItemsFromDexie(checklistId) {
-  return db.trip_checklist_items.where('checklist_id').equals(checklistId).toArray();
+  return scopedRead(async (owner) => { const parent=await db.trip_checklists.get(checklistId); return parent && visibleTrip(await db.trips.get(parent.trip_id),owner) ? db.trip_checklist_items.where('checklist_id').equals(checklistId).toArray() : []; });
 }
 
 export function putTripChecklistItemInDexie(item) {
@@ -325,7 +346,7 @@ export function removeTripChecklistItemFromDexie(id) {
 }
 
 export function getTripCategoriesFromDexie(userId) {
-  return db.trip_categories.where('user_id').equals(userId).toArray();
+  return scopedRead(async (owner) => (owner === userId || await db.trips.filter((row) => row.user_id === userId && row._cache_reader === owner).count()) ? db.trip_categories.where('user_id').equals(userId).toArray() : []);
 }
 
 export function putTripCategoryInDexie(category) {
@@ -337,7 +358,7 @@ export function removeTripCategoryFromDexie(id) {
 }
 
 export function getTripSharesFromDexie(tripId) {
-  return db.trip_shares.where('trip_id').equals(tripId).toArray();
+  return scopedRead(async (owner) => visibleTrip(await db.trips.get(tripId),owner) ? db.trip_shares.where('trip_id').equals(tripId).toArray() : []);
 }
 
 export function putTripShareInDexie(share) {
@@ -389,8 +410,7 @@ export function generateUUID() {
 }
 
 export async function fetchSongsFromDexie(userId, filters = {}) {
-  const collection = db.music_songs.where('user_id').equals(userId);
-  let songs = await collection.toArray();
+  let songs = await getMusicSongs(userId);
 
   if (filters.search) {
     const s = filters.search.trim().toLowerCase();

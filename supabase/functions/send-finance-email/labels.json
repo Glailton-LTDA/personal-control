@@ -1,0 +1,44 @@
+{
+  "pt": {
+    "title": "Confirmação de Transação",
+    "intro": "Olá! Seguem os detalhes da sua movimentação:",
+    "amount": "Valor Total",
+    "descriptionLabel": "Descrição",
+    "date": "Data",
+    "categoryLabel": "Categoria",
+    "statusLabel": "Status",
+    "cats": "Os gatinhos conferiram tudo e...",
+    "footer": "Ufa! Menos uma conta pra gente se preocupar!",
+    "brand": "Personal Control • Gestão Inteligente",
+    "paid": "Pago ✅",
+    "pending": "Pendente ⏳"
+  },
+  "en": {
+    "title": "Transaction Confirmation",
+    "intro": "Hello! Here are the details of your transaction:",
+    "amount": "Total Amount",
+    "descriptionLabel": "Description",
+    "date": "Date",
+    "categoryLabel": "Category",
+    "statusLabel": "Status",
+    "cats": "The cats checked everything and...",
+    "footer": "Phew! One less bill to worry about!",
+    "brand": "Personal Control • Smart Management",
+    "paid": "Paid ✅",
+    "pending": "Pending ⏳"
+  },
+  "es": {
+    "title": "Confirmación de transacción",
+    "intro": "¡Hola! Estos son los detalles de tu movimiento:",
+    "amount": "Importe total",
+    "descriptionLabel": "Descripción",
+    "date": "Fecha",
+    "categoryLabel": "Categoría",
+    "statusLabel": "Estado",
+    "cats": "Los gatitos revisaron todo y...",
+    "footer": "¡Uf! ¡Una cuenta menos de la que preocuparse!",
+    "brand": "Personal Control • Gestión inteligente",
+    "paid": "Pagado ✅",
+    "pending": "Pendiente ⏳"
+  }
+}

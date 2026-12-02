@@ -1,5 +1,5 @@
 import { supabase } from '../supabase';
-import { db, MF_SYNC_TABLES } from './db';
+import { db, MF_SYNC_TABLES, cacheAuthorizedTrips } from './db';
 import { MUSIC_SONG_LIST_COLUMNS } from './musicQueries';
 import { offlineIdentity, queueOwner } from './owner';
 import { mfSelectAll } from './mfOffline';
@@ -241,7 +241,9 @@ export class SyncEngine {
   async pull(table, query, mapper = null) {
     const { data, error } = await query;
     if (error) throw error;
+    if (this.destroyed || await offlineIdentity() !== this.userId) throw new Error('offline_session_changed');
     const items = data || [];
+    if (table === 'trips') { await cacheAuthorizedTrips(this.userId, items); return items; }
     const tableDb = db[table];
     if (!tableDb) throw new Error(`Unknown table: ${table}`);
     await db.transaction('rw', tableDb, async () => {
@@ -256,6 +258,7 @@ export class SyncEngine {
   async saveBatch(table, items, mapper = null, { merge = false } = {}) {
     const tableDb = db[table];
     if (!tableDb) throw new Error(`Unknown table: ${table}`);
+    if (this.destroyed || await offlineIdentity() !== this.userId) throw new Error('offline_session_changed');
     const mapped = items.map((raw) => (mapper ? mapper(raw) : raw));
     await db.transaction('rw', tableDb, async () => {
       // `merge` preserva campos que já existem no cache e não vieram no lote
@@ -347,7 +350,8 @@ export class SyncEngine {
   }
 
   async _processQueueEntry(entry) {
-    const { table_name, record_id, action, payload } = entry;
+    const { table_name, record_id, action, payload: cachedPayload } = entry;
+    const payload = cachedPayload ? Object.fromEntries(Object.entries(cachedPayload).filter(([key]) => key !== '_cache_reader')) : cachedPayload;
     switch (action) {
       case 'rpc': {
         if (table_name !== MF_ATOMIC_QUEUE || queueOwner(entry) !== this.userId) throw new Error('offline_owner_mismatch');

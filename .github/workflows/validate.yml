@@ -138,6 +138,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.5.6
+      - name: Typecheck authenticated receipt endpoint
+        run: deno check --no-config --node-modules-dir=none --no-lock supabase/functions/send-finance-email/index.ts
       - run: >-
           deno test --allow-env --no-config --node-modules-dir=none --no-lock
           supabase/functions/_shared/push.test.ts

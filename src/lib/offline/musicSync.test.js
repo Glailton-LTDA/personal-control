@@ -1,3 +1,4 @@
+import { setOfflineIdentity } from './owner';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { db } from './db';
 import { SyncEngine, MusicSyncProvider } from './SyncEngine';
@@ -53,6 +54,7 @@ vi.mock('../supabase', () => {
 
 describe('MusicSyncProvider — sincronização sem o texto da cifra', () => {
   beforeEach(async () => {
+  setOfflineIdentity('u1');
     vi.clearAllMocks();
     await db.music_songs.clear();
   });
