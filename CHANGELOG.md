@@ -4,6 +4,17 @@ Este arquivo registra todas as alterações notáveis feitas no projeto **Person
 
 ## [Unreleased]
 
+## [2.11.1] - 2026-12-02
+
+### Corrigido
+- Transferências fixas com série incompleta voltam a gerar os próximos meses ao abrir Minhas Finanças, preservando as contas de origem e destino, valor e efetivação automática.
+- Ativar “fixo” em uma transferência existente gera as próximas ocorrências na mesma transação do banco, inclusive para clientes que apenas atualizam a marcação. Tentativas repetidas da extensão não duplicam ocorrências.
+- Conversão de transferência em série pelo formulário preserva a conta de destino em todas as ocorrências.
+
+### Técnico
+- RPC com permissões do usuário, RLS e bloqueio por série; índices para cabeças e membros. Verificação diária por usuário/mês, sem baixar o histórico de transferências e sem chamadas sem sessão válida.
+- Migration canônica `20261202193305_mf_fixed_transfer_recurrence.sql`; nenhum lançamento real é alterado durante os testes ou pela instalação da migration.
+
 ## [2.11.0] - 2026-12-01
 
 ### Melhorado

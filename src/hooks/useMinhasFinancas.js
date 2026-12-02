@@ -1,3 +1,5 @@
+import { useFixedTransferRecurrence } from './useFixedTransferRecurrence';
+import { offlineIdentity } from '../lib/offline/owner';
 import { goalAccountIds } from '../lib/goalAccounts';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -2257,6 +2259,7 @@ export function useMFEffectivateDue(user) {
 }
 
 export function useMFExtendFixedSeries(user) {
+  useFixedTransferRecurrence(user);
   const queryClient = useQueryClient();
   useEffect(() => {
     if (!user?.id || fixedExtendRunning) return undefined;
@@ -2269,12 +2272,16 @@ export function useMFExtendFixedSeries(user) {
             0
         );
         if (Date.now() - last < 24 * 60 * 60 * 1000) return;
+        if (isOffline() || await offlineIdentity() !== user.id) return;
         fixedExtendRunning = true;
-        const { data, error } = await supabase
+        const { data, error } = await mfSelectAll('mf_transactions', () => supabase
           .from('mf_transactions')
-          .select('*')
-          .eq('is_fixed', true);
-        if (error || cancelled) return;
+          .select('id,user_id,account_id,type,description,amount,payment_date,due_date,category_id,responsible_id,notes,recurrence,is_fixed,parent_transaction_id,invoice_close,auto_settle')
+          .eq('user_id', user.id)
+          .eq('is_fixed', true)
+          .neq('type', 'TRANSFERENCIA')
+          .order('payment_date').order('id'), { cache: false });
+        if (error || cancelled || await offlineIdentity() !== user.id) return;
         // O fechamento da nova ocorrência precisa do `closing_day` do
         // cartão (30/11 + 1 → 31/12 para quem fecha 31; 30/12 para quem
         // fecha 30). Uma consulta pequena, no máximo 1×/dia.
@@ -2290,7 +2297,7 @@ export function useMFExtendFixedSeries(user) {
           toISODate(new Date()),
           cardsById
         );
-        if (planned.length > 0 && !cancelled) {
+        if (planned.length > 0 && !cancelled && await offlineIdentity() === user.id) {
           await mfMutate({
             table: 'mf_transactions',
             action: 'insert',
