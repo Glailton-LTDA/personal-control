@@ -118,3 +118,18 @@ it('identifies retrospective doses and translates the reason when correcting one
   fireEvent.click(screen.getByRole('button', { name: 'health.edit' }));
   expect(screen.getByLabelText('health.dose_reason')).toHaveValue('health.retroactive_dose_reason');
 });
+
+it('keeps ended-period historical dose registration available without pause, resume or finish actions', async () => {
+ const ended=data(); ended.medication.period_ended=true;ended.today=[];
+ hooks.useTreatmentDetail.mockReturnValue(query(ended));setup();
+ expect(screen.getByText('health.status_period_ended')).toBeVisible();
+ expect(screen.getByText('health.period_ended_hint')).toBeVisible();
+ expect(screen.queryByRole('button',{name:'health.treatment_pause'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'health.treatment_finish'})).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'health.treatment_history'}));
+ const buttons=screen.getAllByRole('button',{name:'health.treatment_record_dose'});
+ fireEvent.click(buttons.find(button=>!button.disabled));
+ fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'health.save'}));
+ await waitFor(()=>expect(record).toHaveBeenCalledWith(expect.objectContaining({scheduledAt:at,status:'taken'})));
+ expect(state).not.toHaveBeenCalled();
+});
