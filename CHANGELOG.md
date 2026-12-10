@@ -4,6 +4,17 @@ Este arquivo registra todas as alterações notáveis feitas no projeto **Person
 
 ## [Unreleased]
 
+## [2.11.2] - 2026-12-09
+
+### Corrigido
+- Tratamentos com duração finita passam a aparecer como **Período encerrado** ao atingir o término da agenda, saindo de Ativos e entrando em Encerrados. Contadores do guia e a seleção de doses de Meu dia seguem a mesma classificação.
+- O histórico e o calendário continuam permitindo corrigir doses anteriores. O término não marca doses como tomadas, não prolonga o tratamento e não equivale a encerramento manual.
+- Rótulos e explicação disponíveis em português, inglês e espanhol, com preservação do total de doses registradas.
+
+### Técnico
+- Classificação derivada no banco, somente em leitura, pela data/hora exclusiva da revisão mais recente; respeita fuso horário e RLS. Nenhum novo polling ou consulta por card.
+- Migration canônica `20261209231852_treatment_period_ended.sql`, com metadado aditivo `period_ended` nas RPCs existentes e preservação dos status armazenados para compatibilidade web/Android.
+
 ## [2.11.1] - 2026-12-02
 
 ### Corrigido

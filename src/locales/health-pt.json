@@ -339,7 +339,10 @@
     "dose_card_hint": "Toque no horário para registrar ou desfazer uma dose.",
     "confirm_dose_now": "Confirmar que você tomou esta dose agora?",
     "dose_overdue": "Atrasada",
-    "today_reminders": "Lembretes de hoje"
+    "today_reminders": "Lembretes de hoje",
+    "status_period_ended": "Período encerrado",
+    "period_ended_hint": "O período previsto terminou. Você ainda pode corrigir doses anteriores no histórico ou calendário.",
+    "treatment_status_closed": "Encerrados"
   },
   "nav": {
     "health": "Guia médico",

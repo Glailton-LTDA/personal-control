@@ -94,3 +94,8 @@ finally:
     for process in (first, second):
         if process and process.poll() is None:
             process.kill()
+
+# Upgrade after the legacy/concurrency assertions and validate the derived lifecycle.
+sql((root / 'supabase/migrations/20261209231852_treatment_period_ended.sql').read_text())
+print(sql((root / 'supabase/tests/treatment_period_ended.sql').read_text()))
+print('PASS: ended periods retain 83/90 records and owner isolation')

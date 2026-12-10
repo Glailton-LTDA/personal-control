@@ -253,6 +253,7 @@
   background: color-mix(in srgb, var(--pending) 12%, transparent);
 }
 .health-status-cancelled,
+.health-status-period_ended,
 .health-status-skipped {
   color: var(--text-muted);
   background: var(--input-bg);
