@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { requireOfflineIdentity, offlineIdentity } from '../lib/offline/owner';
+import { cacheAuthorizedTrips } from '../lib/offline/db';
 import { supabase } from '../lib/supabase';
 import {
   db,
@@ -56,6 +58,8 @@ export function useOfflineTrips(userId) {
   return useQuery({
     queryKey: ['offline_trips', userId],
     queryFn: async () => {
+      const requestOwner = await requireOfflineIdentity();
+      if (requestOwner !== userId) throw new Error('offline_owner_mismatch');
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         return getTripsFromDexie();
       }
@@ -66,11 +70,13 @@ export function useOfflineTrips(userId) {
           .order('start_date', { ascending: false });
 
         if (error) throw error;
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         if (data) {
-          await Promise.all(data.map(t => putTripInDexie(t)));
+          await cacheAuthorizedTrips(requestOwner, data);
         }
         return data || [];
       } catch (err) {
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         console.warn('Failed to load trips online, falling back to Dexie:', err);
         return getTripsFromDexie();
       }
@@ -84,6 +90,7 @@ export function useOfflineCreateTrip(userId) {
 
   return useMutation({
     mutationFn: async (payload) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const id = generateUUID();
       const trip = {
         id,
@@ -102,7 +109,7 @@ export function useOfflineCreateTrip(userId) {
       await putTripInDexie(trip);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trips').insert([payload ? { ...payload, id } : trip]).select().single();
           if (error) {
@@ -133,6 +140,7 @@ export function useOfflineUpdateTrip(userId) {
 
   return useMutation({
     mutationFn: async ({ id, ...payload }) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const existing = await getTripFromDexie(id);
       const updated = {
         ...existing,
@@ -146,7 +154,7 @@ export function useOfflineUpdateTrip(userId) {
       await putTripInDexie(updated);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trips').update(payload).eq('id', id).select().single();
           if (error) {
@@ -177,10 +185,11 @@ export function useOfflineDeleteTrip(userId) {
 
   return useMutation({
     mutationFn: async (id) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       await removeTripFromDexie(id);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { error } = await supabase.from('trips').delete().eq('id', id);
           if (error) {
@@ -209,6 +218,7 @@ export function useOfflineExpenses(tripId) {
   return useQuery({
     queryKey: ['offline_expenses', tripId],
     queryFn: async () => {
+      const requestOwner = await requireOfflineIdentity();
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         return getTripExpensesFromDexie(tripId);
       }
@@ -220,11 +230,13 @@ export function useOfflineExpenses(tripId) {
           .order('date', { ascending: false });
 
         if (error) throw error;
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         if (data) {
           await Promise.all(data.map(exp => putTripExpenseInDexie(exp)));
         }
         return data || [];
       } catch (err) {
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         console.warn('Failed to load expenses online, falling back to Dexie:', err);
         return getTripExpensesFromDexie(tripId);
       }
@@ -238,6 +250,7 @@ export function useOfflineCreateExpense(userId, tripId) {
 
   return useMutation({
     mutationFn: async (payload) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const id = generateUUID();
       const expense = {
         id,
@@ -257,7 +270,7 @@ export function useOfflineCreateExpense(userId, tripId) {
       await putTripExpenseInDexie(expense);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trip_expenses').insert([{ ...payload, id, trip_id: tripId, user_id: userId }]).select().single();
           if (error) {
@@ -288,6 +301,7 @@ export function useOfflineUpdateExpense(userId, tripId) {
 
   return useMutation({
     mutationFn: async ({ id, ...payload }) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const existing = await db.trip_expenses.get(id);
       const updated = {
         ...existing,
@@ -299,7 +313,7 @@ export function useOfflineUpdateExpense(userId, tripId) {
       await putTripExpenseInDexie(updated);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trip_expenses').update(payload).eq('id', id).select().single();
           if (error) {
@@ -330,10 +344,11 @@ export function useOfflineDeleteExpense(userId, tripId) {
 
   return useMutation({
     mutationFn: async (id) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       await removeTripExpenseFromDexie(id);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { error } = await supabase.from('trip_expenses').delete().eq('id', id);
           if (error) {
@@ -362,6 +377,7 @@ export function useOfflineItinerary(tripId) {
   return useQuery({
     queryKey: ['offline_itinerary', tripId],
     queryFn: async () => {
+      const requestOwner = await requireOfflineIdentity();
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         return getTripItineraryFromDexie(tripId);
       }
@@ -374,11 +390,13 @@ export function useOfflineItinerary(tripId) {
           .order('time', { ascending: true });
 
         if (error) throw error;
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         if (data) {
           await Promise.all(data.map(item => putTripItineraryInDexie(item)));
         }
         return data || [];
       } catch (err) {
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         console.warn('Failed to load itinerary online, falling back to Dexie:', err);
         return getTripItineraryFromDexie(tripId);
       }
@@ -392,6 +410,7 @@ export function useOfflineCreateItineraryItem(userId, tripId) {
 
   return useMutation({
     mutationFn: async (payload) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const id = generateUUID();
       const item = serializeTripRow('trip_itinerary', {
         id,
@@ -414,7 +433,7 @@ export function useOfflineCreateItineraryItem(userId, tripId) {
       await putTripItineraryInDexie(item);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trip_itinerary').insert([item]).select().single();
           if (error) {
@@ -445,6 +464,7 @@ export function useOfflineUpdateItineraryItem(userId, tripId) {
 
   return useMutation({
     mutationFn: async ({ id, ...payload }) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const existing = await db.trip_itinerary.get(id);
       const updated = {
         ...existing,
@@ -456,7 +476,7 @@ export function useOfflineUpdateItineraryItem(userId, tripId) {
       await putTripItineraryInDexie(updated);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trip_itinerary').update(payload).eq('id', id).select().single();
           if (error) {
@@ -487,10 +507,11 @@ export function useOfflineDeleteItineraryItem(userId, tripId) {
 
   return useMutation({
     mutationFn: async (id) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       await removeTripItineraryFromDexie(id);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { error } = await supabase.from('trip_itinerary').delete().eq('id', id);
           if (error) {
@@ -519,6 +540,7 @@ export function useOfflineCategories(userId) {
   return useQuery({
     queryKey: ['offline_trip_categories', userId],
     queryFn: async () => {
+      const requestOwner = await requireOfflineIdentity();
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         return getTripCategoriesFromDexie(userId);
       }
@@ -530,11 +552,13 @@ export function useOfflineCategories(userId) {
           .order('name', { ascending: true });
 
         if (error) throw error;
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         if (data) {
           await Promise.all(data.map(cat => putTripCategoryInDexie(cat)));
         }
         return data || [];
       } catch (err) {
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         console.warn('Failed to load categories online, falling back to Dexie:', err);
         return getTripCategoriesFromDexie(userId);
       }
@@ -548,6 +572,7 @@ export function useOfflineCreateCategory(userId) {
 
   return useMutation({
     mutationFn: async (name) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const id = generateUUID();
       const category = {
         id,
@@ -558,7 +583,7 @@ export function useOfflineCreateCategory(userId) {
       await putTripCategoryInDexie(category);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trip_categories').insert([{ id, user_id: userId, name }]).select().single();
           if (error) {
@@ -589,11 +614,12 @@ export function useOfflineUpdateCategory(userId) {
 
   return useMutation({
     mutationFn: async ({ id, name }) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const category = { id, user_id: userId, name };
       await putTripCategoryInDexie(category);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trip_categories').update({ name }).eq('id', id).select().single();
           if (error) {
@@ -624,10 +650,11 @@ export function useOfflineDeleteCategory(userId) {
 
   return useMutation({
     mutationFn: async (id) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       await removeTripCategoryFromDexie(id);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { error } = await supabase.from('trip_categories').delete().eq('id', id);
           if (error) {
@@ -656,6 +683,7 @@ export function useOfflineChecklists(tripId) {
   return useQuery({
     queryKey: ['offline_checklists', tripId],
     queryFn: async () => {
+      const requestOwner = await requireOfflineIdentity();
       const getLocalChecklistsWithItems = async () => {
         const lists = await getTripChecklistsFromDexie(tripId);
         const enriched = [];
@@ -682,6 +710,7 @@ export function useOfflineChecklists(tripId) {
           .eq('trip_id', tripId);
 
         if (error) throw error;
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         if (data) {
           await Promise.all(data.map(async (c) => {
             await putTripChecklistInDexie(c);
@@ -695,6 +724,7 @@ export function useOfflineChecklists(tripId) {
           items: (c.items || []).sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
         }));
       } catch (err) {
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         console.warn('Failed to load checklists online, falling back to Dexie:', err);
         return getLocalChecklistsWithItems();
       }
@@ -708,6 +738,7 @@ export function useOfflineCreateChecklist(userId, tripId) {
 
   return useMutation({
     mutationFn: async (payload) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const id = generateUUID();
       const checklist = {
         id,
@@ -724,7 +755,7 @@ export function useOfflineCreateChecklist(userId, tripId) {
       await putTripChecklistInDexie(checklist);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trip_checklists').insert([checklist]).select().single();
           if (error) {
@@ -755,6 +786,7 @@ export function useOfflineUpdateChecklist(userId, tripId) {
 
   return useMutation({
     mutationFn: async ({ id, ...payload }) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const existing = await db.trip_checklists.get(id);
       const updated = {
         ...existing,
@@ -766,7 +798,7 @@ export function useOfflineUpdateChecklist(userId, tripId) {
       await putTripChecklistInDexie(updated);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trip_checklists').update(payload).eq('id', id).select().single();
           if (error) {
@@ -797,10 +829,11 @@ export function useOfflineDeleteChecklist(userId, tripId) {
 
   return useMutation({
     mutationFn: async (id) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       await removeTripChecklistFromDexie(id);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { error } = await supabase.from('trip_checklists').delete().eq('id', id);
           if (error) {
@@ -829,6 +862,7 @@ export function useOfflineChecklistItems(checklistId) {
   return useQuery({
     queryKey: ['offline_checklist_items', checklistId],
     queryFn: async () => {
+      const requestOwner = await requireOfflineIdentity();
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         return getTripChecklistItemsFromDexie(checklistId);
       }
@@ -839,11 +873,13 @@ export function useOfflineChecklistItems(checklistId) {
           .eq('checklist_id', checklistId);
 
         if (error) throw error;
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         if (data) {
           await Promise.all(data.map(item => putTripChecklistItemInDexie(item)));
         }
         return data || [];
       } catch (err) {
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         console.warn('Failed to load checklist items online, falling back to Dexie:', err);
         return getTripChecklistItemsFromDexie(checklistId);
       }
@@ -857,6 +893,7 @@ export function useOfflineCreateChecklistItem(userId, tripId) {
 
   return useMutation({
     mutationFn: async (payload) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const id = generateUUID();
       const item = {
         id,
@@ -870,7 +907,7 @@ export function useOfflineCreateChecklistItem(userId, tripId) {
       await putTripChecklistItemInDexie(item);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trip_checklist_items').insert([{ ...payload, id }]).select().single();
           if (error) {
@@ -901,6 +938,7 @@ export function useOfflineUpdateChecklistItem(userId, tripId) {
 
   return useMutation({
     mutationFn: async ({ id, ...payload }) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const existing = await db.trip_checklist_items.get(id);
       const updated = {
         ...existing,
@@ -912,7 +950,7 @@ export function useOfflineUpdateChecklistItem(userId, tripId) {
       await putTripChecklistItemInDexie(updated);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trip_checklist_items').update(payload).eq('id', id).select().single();
           if (error) {
@@ -943,10 +981,11 @@ export function useOfflineDeleteChecklistItem(userId, tripId) {
 
   return useMutation({
     mutationFn: async (id) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       await removeTripChecklistItemFromDexie(id);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { error } = await supabase.from('trip_checklist_items').delete().eq('id', id);
           if (error) {
@@ -975,6 +1014,7 @@ export function useOfflineShares(tripId) {
   return useQuery({
     queryKey: ['offline_shares', tripId],
     queryFn: async () => {
+      const requestOwner = await requireOfflineIdentity();
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         return getTripSharesFromDexie(tripId);
       }
@@ -985,11 +1025,13 @@ export function useOfflineShares(tripId) {
           .eq('trip_id', tripId);
 
         if (error) throw error;
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         if (data) {
           await Promise.all(data.map(share => putTripShareInDexie(share)));
         }
         return data || [];
       } catch (err) {
+        if (await offlineIdentity() !== requestOwner) throw new Error('offline_session_changed');
         console.warn('Failed to load shares online, falling back to Dexie:', err);
         return getTripSharesFromDexie(tripId);
       }
@@ -1003,6 +1045,7 @@ export function useOfflineCreateShare(userId, tripId) {
 
   return useMutation({
     mutationFn: async (payload) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       const id = generateUUID();
       const share = {
         id,
@@ -1014,7 +1057,7 @@ export function useOfflineCreateShare(userId, tripId) {
       await putTripShareInDexie(share);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { data, error } = await supabase.from('trip_shares').insert([{ ...payload, id, trip_id: tripId }]).select().single();
           if (error) {
@@ -1045,10 +1088,11 @@ export function useOfflineDeleteShare(userId, tripId) {
 
   return useMutation({
     mutationFn: async (id) => {
+      if (await requireOfflineIdentity() !== userId) throw new Error('offline_owner_mismatch');
       await removeTripShareFromDexie(id);
 
       const engine = new SyncEngine(userId, { providers: ['trips'] });
-      if (engine.isOnline) {
+      if (engine.isOnline && await offlineIdentity() === userId) {
         try {
           const { error } = await supabase.from('trip_shares').delete().eq('id', id);
           if (error) {

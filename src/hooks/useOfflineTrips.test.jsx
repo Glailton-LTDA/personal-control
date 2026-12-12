@@ -1,3 +1,4 @@
+import { setOfflineIdentity } from '../lib/offline/owner';
 import React from 'react';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -14,6 +15,7 @@ const wrapper = ({ children }) => {
 
 describe('useOfflineTrips — edição de registro que não está no cache local', () => {
   beforeEach(async () => {
+  setOfflineIdentity('user-1');
     // Offline: nada vai para o Supabase; o teste olha só o Dexie.
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     await db.trip_expenses.clear();

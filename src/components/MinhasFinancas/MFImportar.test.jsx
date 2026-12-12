@@ -255,7 +255,7 @@ describe('MFImportar — Importação OFX/CSV (Fase 7)', () => {
       status: 'COMPLETED',
     });
     const toast = (await import('react-hot-toast')).default;
-    expect(toast.success).toHaveBeenCalledWith('minhasfinancas.import_done');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('minhasfinancas.import_done'));
     await waitFor(() => expect(screen.getByTestId('mf-import-empty')).toBeInTheDocument());
   });
 

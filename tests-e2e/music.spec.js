@@ -108,6 +108,7 @@ test.describe('Music Module', () => {
     const mockSongs = [
       {
         id: 'song-123',
+        user_id: 'user-123',
         title: 'Song Title',
         artist: 'Song Artist',
         type: 'cifra',
