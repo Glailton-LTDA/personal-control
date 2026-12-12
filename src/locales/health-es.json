@@ -339,7 +339,10 @@
     "dose_card_hint": "Toca la hora para registrar o deshacer una dosis.",
     "confirm_dose_now": "¿Confirmas que tomaste esta dosis ahora?",
     "dose_overdue": "Atrasada",
-    "today_reminders": "Recordatorios de hoy"
+    "today_reminders": "Recordatorios de hoy",
+    "status_period_ended": "Período finalizado",
+    "period_ended_hint": "El período previsto ha terminado. Puedes corregir dosis anteriores en el historial o calendario.",
+    "treatment_status_closed": "Finalizados"
   },
   "nav": {
     "health": "Guía médica",

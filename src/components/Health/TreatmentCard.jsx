@@ -1,3 +1,4 @@
+import { treatmentDisplayStatus } from '../../lib/treatmentLifecycle';
 import React, { useState, useEffect, useRef } from "react";
 import { Check, Clock, Edit, Pill } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -54,6 +55,8 @@ export default function TreatmentCard({ record, userId, navigate, onForm }) {
       });
     }
   }, [action, editQuery.isSuccess, editQuery.data, onForm]);
+  const displayStatus = treatmentDisplayStatus(record);
+  const periodEnded = displayStatus === 'period_ended';
   const busy = save.isPending || undo.isPending || state.isPending;
   const timezone =
     record.schedule?.timezone || record.timezone || deviceTimeZone();
@@ -85,6 +88,7 @@ export default function TreatmentCard({ record, userId, navigate, onForm }) {
     if (
       busy ||
       doseFlight.current ||
+      periodEnded ||
       record.status === "finished" ||
       slot.status === "canceled" ||
       new Date(slot.scheduled_at).getTime() > Date.now()
@@ -161,7 +165,7 @@ export default function TreatmentCard({ record, userId, navigate, onForm }) {
           <button className="health-treatment-link" onClick={() => view()}>
             {record.name}
           </button>
-          <HealthStatus status={record.status} />
+          <HealthStatus status={displayStatus} />
           <p className="health-muted">
             {record.dose} · {scheduleLabel(record.schedule, t)}
           </p>
@@ -208,6 +212,7 @@ export default function TreatmentCard({ record, userId, navigate, onForm }) {
           </time>
         </p>
       )}
+      {periodEnded ? <p className="health-muted">{t("health.period_ended_hint")}</p> : <>
       <p className="health-dose-info">
         {t("health.next_dose")}: <span>{date(record.next_at)}</span>
       </p>
@@ -251,6 +256,7 @@ export default function TreatmentCard({ record, userId, navigate, onForm }) {
         <p className="health-muted">{t("health.treatment_no_slots")}</p>
       )}
       <p className="health-muted">{t("health.dose_card_hint")}</p>
+      </>}
       {error && !action && (
         <p role="alert" className="health-error">
           {t(`health.${error}`, { defaultValue: t("health.error") })}
@@ -260,7 +266,7 @@ export default function TreatmentCard({ record, userId, navigate, onForm }) {
         <button className="btn-secondary" onClick={() => view()}>
           {t("health.view_treatment")}
         </button>
-        {record.status !== "finished" && (
+        {record.status !== "finished" && !periodEnded && (
           <button
             className="btn-secondary health-danger"
             disabled={busy}

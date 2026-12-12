@@ -209,6 +209,7 @@ vi.mock('../../lib/supabase', () => {
     },
     getSignedUrl: vi.fn().mockResolvedValue('https://signed.example/x'),
     __calls: calls,
+    __data: DATA,
   };
 });
 
@@ -720,5 +721,33 @@ describe('planFixedExtensions (puro)', () => {
   it('entrada vazia/inválida vira lista vazia', () => {
     expect(planFixedExtensions(null, '2026-10-04')).toEqual([]);
     expect(planFixedExtensions([], '2026-10-04')).toEqual([]);
+  });
+});
+
+
+describe('converting an existing transfer into a fixed series', () => {
+  it('preserves the destination in the head update and every pending child', async () => {
+    vi.clearAllMocks(); await resetCalls(); localStorage.setItem('pc_skip_confirmations','true');
+    const data=(await import('../../lib/supabase')).__data;
+    const row=data.mf_transactions.find(item => item.id==='tx-plain');
+    const before={...row}; Object.assign(row,{type:'TRANSFERENCIA',transfer_account_id:'acc-2',category_id:null});
+    try {
+      renderScreen(); await waitFor(() => expect(screen.getAllByTestId('mf-tx-row')).toHaveLength(2));
+      await openDetailEdit('mf-tx-edit-tx-plain');
+      fireEvent.click(screen.getByTestId('mf-tx-repeat-fixed'));
+      fireEvent.click(screen.getByTestId('mf-tx-save'));
+      const calls=await getCalls();
+      await waitFor(() => expect(calls.updates.some(item => item.ids?.includes('tx-plain'))).toBe(true));
+      expect(calls.updates.find(item => item.ids?.includes('tx-plain')).patch).toMatchObject({
+        type:'TRANSFERENCIA',account_id:'acc-1',transfer_account_id:'acc-2',is_fixed:true,recurrence:'MONTHLY',
+      });
+      const children=txInserts(calls).flatMap(item => item.rows);
+      expect(children).toHaveLength(11);
+      expect(children.every(item => item.transfer_account_id==='acc-2' && item.account_id==='acc-1'
+        && item.status==='PENDENTE' && item.parent_transaction_id==='tx-plain')).toBe(true);
+    } finally {
+      for(const key of Object.keys(row)) delete row[key]; Object.assign(row,before);
+      localStorage.removeItem('pc_skip_confirmations');
+    }
   });
 });

@@ -60,7 +60,7 @@ export default function TreatmentList({
               {t(
                 value === "all"
                   ? "health.all"
-                  : `health.treatment_status_${value}`,
+                  : value === "finished" ? "health.treatment_status_closed" : `health.treatment_status_${value}`,
               )}
             </button>
           ))}

@@ -56,12 +56,12 @@ beforeAll(async () => {
  create policy legacy_all on storage.objects to authenticated using(true) with check(true);`);
   await pg.exec(
     read(
-      "../../supabase/migrations/20261201184145_security_data_isolation.sql",
+      "../../supabase/migrations/20261212175106_security_data_isolation.sql",
     ),
   );
   await pg.exec(
     read(
-      "../../supabase/migrations/20261202013718_shared_resource_isolation.sql",
+      "../../supabase/migrations/20261212175137_shared_resource_isolation.sql",
     ),
   );
 }, 60000);

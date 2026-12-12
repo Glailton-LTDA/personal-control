@@ -4,7 +4,7 @@ Este arquivo registra todas as alterações notáveis feitas no projeto **Person
 
 ## [Unreleased]
 
-## [2.12.0] - 2026-12-01
+## [2.12.0] - 2026-12-12
 
 ### Segurança
 - **PC-006**: rascunhos e referências privadas de navegação são removidos no logout e na troca de conta, preservando rascunhos no F5 da mesma sessão e filas offline não sincronizadas.
@@ -16,6 +16,27 @@ Este arquivo registra todas as alterações notáveis feitas no projeto **Person
 - Endpoint de comprovantes valida a sessão antes do envio, limita o corpo da requisição, preserva o contrato e segredo do provedor e traduz o template em português, inglês e espanhol. Logs técnicos não incluem respostas financeiras.
 - Testes PostgreSQL, navegador e endpoint adicionados. A proteção contra senhas vazadas continua dependendo de configuração do Supabase; ver `docs/security-audit.md`.
 
+## [2.11.2] - 2026-12-09
+
+### Corrigido
+- Tratamentos com duração finita passam a aparecer como **Período encerrado** ao atingir o término da agenda, saindo de Ativos e entrando em Encerrados. Contadores do guia e a seleção de doses de Meu dia seguem a mesma classificação.
+- O histórico e o calendário continuam permitindo corrigir doses anteriores. O término não marca doses como tomadas, não prolonga o tratamento e não equivale a encerramento manual.
+- Rótulos e explicação disponíveis em português, inglês e espanhol, com preservação do total de doses registradas.
+
+### Técnico
+- Classificação derivada no banco, somente em leitura, pela data/hora exclusiva da revisão mais recente; respeita fuso horário e RLS. Nenhum novo polling ou consulta por card.
+- Migration canônica `20261209231852_treatment_period_ended.sql`, com metadado aditivo `period_ended` nas RPCs existentes e preservação dos status armazenados para compatibilidade web/Android.
+
+## [2.11.1] - 2026-12-02
+
+### Corrigido
+- Transferências fixas com série incompleta voltam a gerar os próximos meses ao abrir Minhas Finanças, preservando as contas de origem e destino, valor e efetivação automática.
+- Ativar “fixo” em uma transferência existente gera as próximas ocorrências na mesma transação do banco, inclusive para clientes que apenas atualizam a marcação. Tentativas repetidas da extensão não duplicam ocorrências.
+- Conversão de transferência em série pelo formulário preserva a conta de destino em todas as ocorrências.
+
+### Técnico
+- RPC com permissões do usuário, RLS e bloqueio por série; índices para cabeças e membros. Verificação diária por usuário/mês, sem baixar o histórico de transferências e sem chamadas sem sessão válida.
+- Migration canônica `20261202193305_mf_fixed_transfer_recurrence.sql`; nenhum lançamento real é alterado durante os testes ou pela instalação da migration.
 
 ## [2.11.0] - 2026-12-01
 

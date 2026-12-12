@@ -42,7 +42,7 @@ beforeAll(async () => {
     insert into public.user_keys(user_id,public_key,encrypted_private_key) values('${A}','public-a','private-a'),('${B}','public-b','private-b');
     insert into public.music_songs values('a','${A}','Alpha'),('b','${B}','Beta'),('c','${A}','123');
     insert into storage.objects values('a','music_sheets','legacy.pdf','${A}'),('b','music_sheets','${B}/b.pdf','${B}'),('mf-a','mf-attachments','a.pdf','${A}'),('mf-b','mf-attachments','b.pdf','${B}'),('other','other','x','${B}');`);
-  await pg.exec(read('../../supabase/migrations/20261201184145_security_data_isolation.sql'));
+  await pg.exec(read('../../supabase/migrations/20261212175106_security_data_isolation.sql'));
 },60000);
 afterAll(async () => pg?.close());
 beforeEach(async () => pg.exec('begin;'));

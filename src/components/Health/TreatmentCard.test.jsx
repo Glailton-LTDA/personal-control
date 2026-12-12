@@ -284,3 +284,19 @@ describe("dose cards", () => {
     ).toBeDisabled();
   });
 });
+
+  it('shows a distinct ended period with counts and history access, without active-dose controls', () => {
+    const navigate=vi.fn();
+    renderCard({...row,period_ended:true,taken_total:83,total_predicted:90,today:{slots:[]}}, {navigate});
+    expect(screen.getByText('health.status_period_ended')).toBeVisible();
+    expect(screen.getByText('health.period_ended_hint')).toBeVisible();
+    expect(screen.queryByText('health.status_active')).not.toBeInTheDocument();
+    expect(screen.queryByText('health.today_doses')).not.toBeInTheDocument();
+    expect(screen.queryByText('health.dose_card_hint')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:'health.treatment_finish'})).not.toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value','83');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('max','90');
+    fireEvent.click(screen.getByRole('button',{name:'health.view_treatment'}));
+    expect(navigate).toHaveBeenCalledWith('health/medications/m1');
+    expect(mocks.take).not.toHaveBeenCalled();
+  });

@@ -32,7 +32,7 @@ describe('treatment list with real hooks and service envelope', () => {
     await screen.findByText('health.empty');
     fireEvent.change(screen.getByRole('textbox', { name: 'health.search' }), { target: { value: 'Missing' } });
     await waitFor(() => expect(listTreatments).toHaveBeenLastCalledWith('owner', expect.objectContaining({ prefix: 'Missing' })));
-    fireEvent.click(screen.getByRole('button', { name: 'health.treatment_status_finished' }));
+    fireEvent.click(screen.getByRole('button', { name: 'health.treatment_status_closed' }));
     await waitFor(() => expect(listTreatments).toHaveBeenLastCalledWith('owner', expect.objectContaining({ group: 'finished' })));
     fireEvent.click(screen.getByRole('button', { name: 'health.all' }));
     expect(screen.getByRole('textbox', { name: 'health.search' })).toHaveValue('Missing');

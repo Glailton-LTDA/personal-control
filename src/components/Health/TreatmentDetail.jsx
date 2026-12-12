@@ -1,3 +1,4 @@
+import { treatmentDisplayStatus } from '../../lib/treatmentLifecycle';
 import ActionBar from '../ui/ActionBar';
 import React, { useState } from "react";
 import {
@@ -232,6 +233,8 @@ export default function TreatmentDetail({
   if (detail.isLoading) return <HealthLoading />;
   if (detail.isError) return <HealthError query={detail} />;
   if (!medication) return <HealthEmpty />;
+  const displayStatus = treatmentDisplayStatus(medication);
+  const periodEnded = displayStatus === 'period_ended';
   const dueSlot = (detail.data.today || [])
     .filter((slot) => slot.status === "missed")
     .at(-1);
@@ -253,13 +256,13 @@ export default function TreatmentDetail({
       <header className="health-row health-treatment-header">
         <div className="health-grow">
           <h2>{medication.name}</h2>
-          <HealthStatus status={medication.status} />
+          <HealthStatus status={displayStatus} />
           <p className="health-muted">
             {medication.dose} · {scheduleLabel(schedule, t)}
           </p>
         </div>
         <ActionBar context="page" className="health-actions" busy={busy}>
-          {medication.status !== "finished" && (
+          {medication.status !== "finished" && !periodEnded && (
             <>
               <button
                 className="btn-secondary"
@@ -301,7 +304,7 @@ export default function TreatmentDetail({
           )}
           <button
             className="btn-primary"
-            disabled={busy || !dueSlot}
+            disabled={busy || !dueSlot || periodEnded}
             onClick={() => openDose(dueSlot)}
           >
             <Check size={18} />
@@ -322,6 +325,7 @@ export default function TreatmentDetail({
           </button>
         </ActionBar>
       </header>
+      {periodEnded && <p className="health-muted">{t("health.period_ended_hint")}</p>}
       {error && !recording && !stateAction && (
         <p role="alert" className="health-error">
           {t(`health.${error}`, { defaultValue: t("health.error") })}

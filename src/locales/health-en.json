@@ -339,7 +339,10 @@
     "dose_card_hint": "Tap a time to record or undo a dose.",
     "confirm_dose_now": "Confirm that you took this dose now?",
     "dose_overdue": "Overdue",
-    "today_reminders": "Today's reminders"
+    "today_reminders": "Today's reminders",
+    "status_period_ended": "Period ended",
+    "period_ended_hint": "The scheduled period has ended. You can still correct previous doses in the history or calendar.",
+    "treatment_status_closed": "Ended"
   },
   "nav": {
     "health": "Medical guide",

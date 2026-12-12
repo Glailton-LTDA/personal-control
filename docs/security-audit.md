@@ -1,6 +1,6 @@
 # PC-006 — Segurança e isolamento dos dados
 
-Auditoria iniciada em 01/12/2026, sobre a develop após a versão 2.11.0. Correções preparadas na versão **2.12.0**, em revisão no PR #148, sem integração nem publicação autorizadas. Não é uma certificação de segurança de todos os módulos.
+Auditoria iniciada em 01/12/2026, sobre a develop após a versão 2.11.0. Correções preparadas na versão **2.12.0**, atualizadas em 12/12/2026 no PR #148, com integração até main autorizada após aprovação dos checks. Não é uma certificação de segurança de todos os módulos.
 
 ## Método e limites
 
@@ -46,11 +46,11 @@ Uma contagem agregada confirmou **zero objetos sem proprietário** nos buckets d
 
 ## Migração e publicação
 
-As migrações `supabase/migrations/20261201184145_security_data_isolation.sql` e `supabase/migrations/20261202013718_shared_resource_isolation.sql` são transacionais, não reescrevem dados e precisam passar pelas validações antes da publicação. **Não foi aplicada em produção durante a auditoria.** As correções do cliente não substituem sua aplicação. Após publicar, conferir a action de migração e validar as políticas no catálogo; verificar também compatibilidade de clientes ativos que consultem chaves diretamente.
+As migrações `supabase/migrations/20261212175106_security_data_isolation.sql` e `supabase/migrations/20261212175137_shared_resource_isolation.sql` são transacionais, não reescrevem dados e precisam passar pelas validações antes da publicação. **Não foi aplicada em produção durante a auditoria.** As correções do cliente não substituem sua aplicação. Após publicar, conferir a action de migração e validar as políticas no catálogo; verificar também compatibilidade de clientes ativos que consultem chaves diretamente.
 
 ## Continuação: compartilhamentos, referências e cache
 
-- A segunda migração, `20261202013718_shared_resource_isolation.sql`, separa leitura e escrita em políticas de Carros (registros de serviços/manutenção), Viagens (incluindo despesas, roteiro e checklists), Listas e Notas. O dono continua controlando exclusão dos contêineres; WRITE permite editar o conteúdo autorizado, sem transferir a propriedade. Convites de carro PENDING permitem aceitar/rejeitar uma vez; convites revogados não podem ser reaceitos. Viagens e Listas mantêm o contrato atual de compartilhamento imediato em PENDING, pois não existe aceite nesses fluxos; REJECTED não concede acesso.
+- A segunda migração, `20261212175137_shared_resource_isolation.sql`, separa leitura e escrita em políticas de Carros (registros de serviços/manutenção), Viagens (incluindo despesas, roteiro e checklists), Listas e Notas. O dono continua controlando exclusão dos contêineres; WRITE permite editar o conteúdo autorizado, sem transferir a propriedade. Convites de carro PENDING permitem aceitar/rejeitar uma vez; convites revogados não podem ser reaceitos. Viagens e Listas mantêm o contrato atual de compartilhamento imediato em PENDING, pois não existe aceite nesses fluxos; REJECTED não concede acesso.
 - Convites exigem o dono real do recurso. O e-mail do remetente vem do JWT assinado. As verificações também desconsideram convites antigos com remetente incompatível com o dono, sem apagar registros históricos.
 - As funções auxiliares privilegiadas ficam no schema privado `pc_security`, com search_path vazio, retorno booleano e ator fixado em auth.uid(). Não são endpoints RPC públicos. A necessidade de SECURITY DEFINER é evitar recursão das políticas e verificar o dono real sem reabrir tabelas; anon não tem uso/execução.
 - Referências de conta/instituição/tipo de investimento e de gênero/música/repertório são conferidas no banco. Notas e itens colaborativos não podem ser movidos para um contêiner sem permissão. Atualizações de clientes antigos que enviam o editor como user_id preservam o autor original dos filhos compartilhados.
@@ -72,7 +72,7 @@ A action de publicação inclui o endpoint de e-mail depois das migrações. O c
 ## Configuração e validação de publicação ainda pendentes
 
 - A proteção contra senhas vazadas continua desativada no projeto. Deve ser habilitada pelo responsável nas configurações de Auth se disponível no plano, verificando eventual custo e compatibilidade. Nenhuma configuração de conta/plano, senha ou credencial foi alterada por esta auditoria.
-- As duas migrações e as funções **ainda não foram publicadas**. Conferir a action de migração/deploy e os catálogos quando houver autorização para integração em main.
+- A integração até main foi autorizada em 12/12/2026 após aprovação dos checks. Somente as duas migrations desta auditoria, confirmadas como ainda não aplicadas, receberam novas versões pelo CLI para serem posteriores aos hotfixes já instalados. O conteúdo SQL foi preservado byte a byte, sem reescrever migrations aplicadas ou ampliar a regra do deploy. Conferir a action e os catálogos após a publicação.
 - Conferir clientes legados ativos antes da publicação, especialmente seleção direta de chaves de outros usuários e recibos com caminhos fora do padrão. Não foram removidos campos ou criados contratos de negócio diferentes para Android/web.
 
 ## Advisor: interpretação
