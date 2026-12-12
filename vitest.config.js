@@ -14,7 +14,7 @@ export default defineConfig({
     css: true,
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.{js,jsx}'],
+      include: ['src/**/*.{js,jsx}', 'supabase/functions/send-finance-email/{handler,template,delivery}.ts'],
       exclude: ['src/**/*.{test,spec}.{js,jsx}', 'src/tests/**'],
       reporter: ['text', 'json', 'json-summary', 'html', 'lcov'],
       thresholds: { lines: 75, branches: 75, functions: 75, statements: 75 },

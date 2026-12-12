@@ -492,7 +492,6 @@ Deno.serve(async (req: Request) => {
           'Gemini error:',
           geminiRes.status,
           geminiRes.model,
-          JSON.stringify(geminiRes.data),
         )
         return json(
           {
@@ -544,8 +543,8 @@ Deno.serve(async (req: Request) => {
       reply = 'Não consegui concluir a resposta a tempo. Pode reformular a pergunta?'
     }
     return json({ reply, configured: true, toolsUsed })
-  } catch (error) {
-    console.error('finance-ai error:', error)
-    return json({ error: (error as Error).message }, 500)
+  } catch {
+    console.error('finance-ai request failed')
+    return json({ code: 'unavailable', error: 'service_unavailable' }, 500)
   }
 })

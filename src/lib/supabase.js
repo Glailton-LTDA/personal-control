@@ -5,36 +5,30 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey)
 
-/**
- * Converte uma URL pública ou um caminho de arquivo em uma URL assinada temporária.
- * Útil para acessar arquivos em buckets privados de forma segura.
- */
+/** Resolve private attachments only after Storage authorizes the current session. */
 export const getSignedUrl = async (bucket, pathOrUrl, expiresIn = 3600) => {
-  if (!pathOrUrl) return null;
-
+  if (!pathOrUrl || typeof pathOrUrl !== 'string') return null;
   let path = pathOrUrl;
-  
-  // Se for uma URL completa do Supabase, extrai apenas o caminho relativo ao bucket
-  if (pathOrUrl.includes('/storage/v1/object/public/')) {
-    const parts = pathOrUrl.split(`/storage/v1/object/public/${bucket}/`);
-    if (parts.length > 1) {
-      path = parts[1];
+  try {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('//')) {
+      const url = new URL(path);
+      if (url.origin !== new URL(supabaseUrl).origin) return null;
+      const prefix = `/storage/v1/object/`;
+      const match = url.pathname.slice(prefix.length).match(/^(public|authenticated|sign)\/([^/]+)\/(.+)$/);
+      if (!url.pathname.startsWith(prefix) || !match || match[2] !== bucket) return null;
+      path = decodeURIComponent(match[3]);
     }
-  } else if (pathOrUrl.includes('/storage/v1/object/authenticated/')) {
-    const parts = pathOrUrl.split(`/storage/v1/object/authenticated/${bucket}/`);
-    if (parts.length > 1) {
-      path = parts[1];
-    }
+    if (!path || path.startsWith('/') || path.split('/').some((part) => part === '..' || part === '.')) return null;
+    const before = await supabase.auth.getSession();
+    const owner = before.data?.session?.user?.id;
+    if (before.error || !owner) return null;
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, expiresIn);
+    if (error || !data?.signedUrl) return null;
+    const after = await supabase.auth.getSession();
+    if (after.error || after.data?.session?.user?.id !== owner) return null;
+    return data.signedUrl;
+  } catch {
+    // Fail closed: never reopen an expired URL or expose provider errors/paths in logs.
+    return null;
   }
-
-  const { data, error } = await supabase.storage
-    .from(bucket)
-    .createSignedUrl(path, expiresIn);
-
-  if (error) {
-    console.error('Erro ao gerar URL assinada:', error);
-    return pathOrUrl; // Fallback para a original se falhar
-  }
-
-  return data.signedUrl;
 };

@@ -1,3 +1,4 @@
+import { setOfflineIdentity } from '../../lib/offline/owner';
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
 import {
   render,
@@ -55,6 +56,7 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 beforeEach(async () => {
+  setOfflineIdentity('owner');
   state.server = createQueryServer();
   state.online = true;
   vi.clearAllMocks();

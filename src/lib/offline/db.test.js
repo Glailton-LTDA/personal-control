@@ -1,7 +1,9 @@
+import { setOfflineIdentity } from './owner';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { db, getMusicSongs, getMusicSong, putMusicSong, removeMusicSong, clearSyncQueue } from './db';
 
 beforeEach(async () => {
+  setOfflineIdentity('user1');
   await db.music_songs.clear();
   await db.music_setlists.clear();
   await db.music_setlist_songs.clear();

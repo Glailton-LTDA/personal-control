@@ -1,3 +1,4 @@
+import { setOfflineIdentity } from '../../lib/offline/owner';
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
 import {
   render,
@@ -15,6 +16,7 @@ const state = vi.hoisted(() => ({
   getDocument: vi.fn(),
 }));
 vi.mock("../../lib/supabase", () => ({
+  getSignedUrl: async (...args) => { const result = await state.signed(...args); return result.data?.signedUrl || null; },
   supabase: {
     from: (table) => state.server.from(table),
     storage: { from: () => ({ createSignedUrl: state.signed }) },
@@ -30,6 +32,7 @@ const song = {
   file_path: "owner/sheet.pdf",
 };
 beforeEach(() => {
+  setOfflineIdentity("owner");
   state.server = createQueryServer();
   vi.clearAllMocks();
   localStorage.clear();

@@ -418,3 +418,7 @@ enabled = true
 # Server-to-server health reminders use their own CRON_SECRET, never a client JWT.
 [functions.health-reminders]
 verify_jwt = false
+
+# Session validation is performed by auth.getUser before any email side effect.
+[functions.send-finance-email]
+verify_jwt = false
