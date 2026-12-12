@@ -72,7 +72,7 @@ A action de publicação inclui o endpoint de e-mail depois das migrações. O c
 ## Configuração e validação de publicação ainda pendentes
 
 - A proteção contra senhas vazadas continua desativada no projeto. Deve ser habilitada pelo responsável nas configurações de Auth se disponível no plano, verificando eventual custo e compatibilidade. Nenhuma configuração de conta/plano, senha ou credencial foi alterada por esta auditoria.
-- A integração até main foi autorizada em 12/12/2026 após aprovação dos checks. Somente as duas migrations desta auditoria, confirmadas como ainda não aplicadas, receberam novas versões pelo CLI para serem posteriores aos hotfixes já instalados. O conteúdo SQL foi preservado byte a byte, sem reescrever migrations aplicadas ou ampliar a regra do deploy. Conferir a action e os catálogos após a publicação.
+- A integração até main foi autorizada em 12/12/2026 após aprovação dos checks. Somente as duas migrations desta auditoria, confirmadas como ainda não aplicadas, receberam novas versões pelo CLI para serem posteriores aos hotfixes já instalados. Nenhuma migration aplicada é reescrita e a regra global do deploy não foi ampliada. A revisão final preserva o proprietário também quando clientes legados enviam o editor em user_id; READ/WRITE continuam sendo verificados no recurso original. Conferir a action e os catálogos após a publicação.
 - Conferir clientes legados ativos antes da publicação, especialmente seleção direta de chaves de outros usuários e recibos com caminhos fora do padrão. Não foram removidos campos ou criados contratos de negócio diferentes para Android/web.
 
 ## Advisor: interpretação
@@ -84,3 +84,7 @@ As duas tabelas com RLS sem políticas (`mf_private.payment_operations` e `mf_ai
 A proteção de senhas vazadas está desativada. Deve ser avaliada como configuração de Auth, incluindo disponibilidade no plano e impacto nos clientes, sem expor credenciais ou alterar senhas existentes nesta auditoria.
 
 Referências: [Storage privado e URLs assinadas](https://supabase.com/docs/guides/storage/serving/downloads), [search_path](https://supabase.com/docs/guides/database/database-linter?lint=0011_function_search_path_mutable), [SECURITY DEFINER autenticada](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable), [RLS sem política](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy), [senhas vazadas](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection).
+
+## Compatibilidade de edição compartilhada
+
+O formulário web não envia `user_id` ao atualizar uma viagem. Os triggers preservam o dono original dos contêineres e filhos quando um cliente antigo envia o editor nesse campo; isso não concede a condição de proprietário nem permite novos compartilhamentos. Testes verificam edição WRITE, preservação do proprietário e negação do privilégio owner depois de uma tentativa de troca. As regras READ e a revogação continuam obrigatórias.

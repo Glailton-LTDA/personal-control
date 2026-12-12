@@ -121,12 +121,11 @@ for (const [kind, table, label, shares, key] of roots) {
         )
       ).rows,
     ).toHaveLength(1);
-    if (kind !== "note")
-      await denied(
-        `update public.${table} set user_id=$1 where id=$2 returning id`,
-        [C, R],
-      );
-    else {
+    if (kind !== "note") {
+      await pg.query(`update public.${table} set user_id=$1 where id=$2 returning id`, [C, R]);
+      expect((await pg.query(`select user_id from public.${table} where id=$1`, [R])).rows[0].user_id).toBe(A);
+      expect((await pg.query("select pc_security.resource_access($1,$2,'owner') as owns", [kind,R])).rows[0].owns).toBe(false);
+    } else {
       await pg.query(
         "update public.markdown_notes set user_id=$1 where id=$2",
         [C, R],

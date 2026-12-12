@@ -75,9 +75,9 @@ revoke all on function pc_security.share_guard() from public,anon,authenticated;
 create function pc_security.owner_guard() returns trigger
 language plpgsql security invoker set search_path='' as $body$
 begin
- if tg_op='UPDATE' and new.user_id is distinct from old.user_id then
-  raise exception 'owner_immutable' using errcode='42501';
- end if;
+ -- Older editors submit their own user_id. Keep the actual owner immutable
+ -- while parent authorization still determines whether content may be edited.
+ if tg_op='UPDATE' then new.user_id:=old.user_id; end if;
  return new;
 end $body$;
 revoke all on function pc_security.owner_guard() from public,anon,authenticated;

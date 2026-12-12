@@ -92,7 +92,7 @@ export default function TripForm({ user, trip, onBack, onSave }) {
 
     const payload = {
       id: tripId,
-      user_id: user.id,
+      ...(!trip ? { user_id: user.id } : {}),
       title: formData.title,
       cities: formData.cities,
       countries: formData.countries,

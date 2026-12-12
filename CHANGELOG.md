@@ -11,6 +11,7 @@ Este arquivo registra todas as alterações notáveis feitas no projeto **Person
 - Abertura de anexos falha de forma fechada: valida origem/caminho, exige sessão local e descarta respostas após troca de conta, sem retornar URLs antigas em caso de erro.
 - Migração canônica restringe linhas de chaves privadas cifradas e configurações financeiras ao proprietário; mantém consulta autenticada apenas da chave pública para compartilhamento.
 - Políticas restritivas para arquivos de partituras e anexos financeiros limitam acesso ao proprietário, mesmo com permissões legadas amplas. RPC de artistas usa search_path fixo e proprietário autenticado.
+- Edição de viagem compartilhada preserva o proprietário original, inclusive para clientes legados que enviam o identificador do editor.
 - Compartilhamentos READ/WRITE revisados no banco para Carros, Viagens, Listas e Notas; convites exigem o dono real, não permitem escalada pelo destinatário e deixam de conceder acesso após revogação. Referências de investimentos e músicas exigem proprietário compatível.
 - Cache de músicas e viagens protegido por sessão, inclusive respostas atrasadas. Partituras locais passam a usar cache por proprietário; arquivos legados sem autoria verificável precisam ser selecionados novamente, sem exclusão automática dos dados antigos.
 - Endpoint de comprovantes valida a sessão antes do envio, limita o corpo da requisição, preserva o contrato e segredo do provedor e traduz o template em português, inglês e espanhol. Logs técnicos não incluem respostas financeiras.
