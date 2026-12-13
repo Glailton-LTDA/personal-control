@@ -291,7 +291,8 @@ export async function layoutProblems(page) {
         ({ el, rect }) =>
           rect.width > 0 &&
           (rect.left < -1 || rect.right > viewport + 1) &&
-          !el.closest('[role=listbox]')
+          !el.closest('[role=listbox]') &&
+          !el.closest('.health-tabs')
       )
       .map(({ el, rect }) => ({
         tag: el.tagName,

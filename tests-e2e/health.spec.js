@@ -171,6 +171,7 @@ async function noHorizontalOverflow(page) {
             element.tagName,
           ) &&
           style.display !== 'inline' &&
+          !element.matches('.health-tabs') &&
           element.scrollWidth > element.clientWidth + 2
         );
       })
@@ -437,8 +438,10 @@ test('all mobile sections and creation forms fit without horizontal scrolling', 
   await expect(
     page.getByRole('heading', { name: 'Doses de hoje', exact: true, level: 2 }),
   ).toBeVisible();
+  await page.locator('.health-reminder-disclosure > summary').click();
   await expect(page.getByRole('heading', { name: 'Lembretes de hoje', exact: true })).toBeVisible();
   await noHorizontalOverflow(page);
+  await page.locator('.health-create-actions > summary').click();
   await page
     .getByRole('button', { name: 'Registrar uso eventual', exact: true })
     .click();
@@ -524,24 +527,25 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     const heading = header.getByRole('heading', { name: 'Medicamento de teste', exact: true });
     const title = await heading.boundingBox();
     const fontSize = await heading.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
-    const actionBar = page.locator('.action-bar[data-context=page]');
+    const actionBar = header.locator('.health-secondary-actions');
+    await actionBar.locator('summary').click();
     await expect(actionBar).toBeVisible();
     const actions = await actionBar.boundingBox();
     expect(identity.width).toBeGreaterThanOrEqual(Math.min(280, width - 64));
     expect(title.height).toBeLessThanOrEqual(fontSize * 3);
-    if (width === 768 || width === 1024) {
-      expect(actions.y).toBeGreaterThanOrEqual(identity.y + identity.height);
-    }
+    expect(actions.width).toBeLessThanOrEqual(48);
     for (const button of await actionBar.getByRole('button').all()) {
       const box = await button.boundingBox();
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
     }
+    await actionBar.locator('summary').press('Escape');
     await page.screenshot({path:`test-results/treatment-header-${width}.png`,fullPage:true,animations:'disabled'});
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
     await page.screenshot({path:`test-results/treatment-header-${width}-dark.png`,fullPage:true,animations:'disabled'});
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+    await actionBar.locator('summary').click();
     await page.getByRole('button',{name:'Registrar dose tomada',exact:true}).first().click();
     await page.getByRole('dialog').getByLabel('Horário da tomada',{exact:true}).fill('2026-11-12T17:20');
     await page.getByRole('dialog').getByRole('button',{name:'Salvar',exact:true}).click();

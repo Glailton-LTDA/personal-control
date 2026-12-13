@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.13.0] - 2026-12-13
+
+### Melhorias
+- Guia médico com abas roláveis em uma única linha, mantendo a seção ativa visível sem rolagem lateral na página.
+- Cartões de medicamentos mais compactos: doses com um toque e informações completas nos detalhes do tratamento.
+- Ações secundárias dos medicamentos reunidas no menu de opções, acessível por teclado.
+- Aba Hoje em duas colunas no tablet/desktop, com atalhos de cadastro e lembretes recolhíveis.
+- Resumo de doses simplificado, sem consultas adicionais ao Supabase ou migrações.
+
+
 Este arquivo registra todas as alterações notáveis feitas no projeto **PersonalControl**. O formato é baseado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e este projeto adere ao [Versionamento Semântico](https://semver.org/spec/v2.0.0-rc.2.html).
 
 ## [Unreleased]

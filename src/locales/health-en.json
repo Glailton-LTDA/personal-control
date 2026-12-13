@@ -342,7 +342,9 @@
     "today_reminders": "Today's reminders",
     "status_period_ended": "Period ended",
     "period_ended_hint": "The scheduled period has ended. You can still correct previous doses in the history or calendar.",
-    "treatment_status_closed": "Ended"
+    "treatment_status_closed": "Ended",
+    "more_actions": "More actions",
+    "add_record": "Add record"
   },
   "nav": {
     "health": "Medical guide",
