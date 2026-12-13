@@ -41,9 +41,11 @@ async function openAppointment(page, { language = 'pt', failComplete = false } =
   return { writes, original, records };
 }
 async function noOverflow(page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  await expect(page.locator('.health-module-tabs')).toHaveCSS('overflow-x', 'auto');
   expect(await page.evaluate(() => [...document.querySelectorAll('.health-guide, .health-guide *, .health-modal, .health-modal *')]
     .filter((el) => el.getClientRects().length && !['INPUT','SELECT','TEXTAREA','svg','path'].includes(el.tagName)
-      && getComputedStyle(el).display !== 'inline' && el.scrollWidth > el.clientWidth + 2)
+      && getComputedStyle(el).display !== 'inline' && !el.matches('.health-tabs') && el.scrollWidth > el.clientWidth + 2)
     .map((el) => ({ tag: el.tagName, class: el.className })))).toEqual([]);
 }
 test('completes an appointment directly without rewriting its details', async ({ page }) => {
