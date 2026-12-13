@@ -14,9 +14,10 @@ describe('treatment list with real hooks and service envelope', () => {
     const navigate = vi.fn(); render(<TreatmentList userId="owner" navigate={navigate} />, { wrapper });
     fireEvent.click(await screen.findByRole('button', { name: 'Synthetic' }));
     expect(navigate).toHaveBeenCalledWith('health/medications/m1');
+    fireEvent.click(screen.getByLabelText('health.more_actions'));
     fireEvent.click(screen.getByRole('button', { name: 'health.view_treatment' }));
-    expect(screen.getByRole('progressbar')).toHaveAttribute('max', '21');
-    expect(screen.getByText('health.active_treatments')).toBeVisible();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('max', '5');
+    expect(screen.queryByText('health.active_treatments')).not.toBeInTheDocument();
   });
   it('passes next page to the service and can return to the first page', async () => {
     listTreatments.mockResolvedValue({ data: { rows: [row], has_more: true }, error: null });
@@ -40,8 +41,8 @@ describe('treatment list with real hooks and service envelope', () => {
   it('represents continuous schedules without a completion percentage', async () => {
     listTreatments.mockResolvedValue({ data: { rows: [{ ...row, schedule: null, today: null, total_predicted: null, next_at: null }], has_more: false }, error: null });
     render(<TreatmentList userId="owner" navigate={vi.fn()} />, { wrapper });
-    await screen.findByText('Synthetic'); expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-    expect(screen.getByText('health.treatment_duration_continuous')).toBeVisible();
+    await screen.findByText('Synthetic'); expect(screen.getByRole('progressbar')).toHaveAttribute('max', '5');
+    expect(screen.getByText(/health.next_dose/)).toBeVisible();
   });
   it('renders recovery controls for a server domain error', async () => {
     listTreatments.mockResolvedValue({ error: 'not_found_or_forbidden' });

@@ -8,7 +8,6 @@ import {
 import { useHealthSearch } from "../../hooks/useHealth";
 import { deviceTimeZone } from "../../lib/treatmentEngine";
 import {
-  HealthDate,
   HealthEmpty,
   HealthError,
   HealthLoading,
@@ -70,42 +69,12 @@ export default function TreatmentList({
         (dashboard.isError ? (
           <HealthError query={dashboard} />
         ) : (
-          <dl className="health-treatment-stats">
-            <div className="glass-card health-card">
-              <dt>{t("health.active_treatments")}</dt>
-              <dd>{stats?.active_count ?? "—"}</dd>
-              <small>
-                {t("health.continuous_count", {
-                  count: stats?.continuous_count || 0,
-                })}
-              </small>
-            </div>
-            <div className="glass-card health-card">
-              <dt>{t("health.today_doses")}</dt>
-              <dd>
-                {t("health.taken_of_planned", {
-                  taken: stats?.today?.taken ?? 0,
-                  planned: stats?.today?.planned ?? 0,
-                })}
-              </dd>
-              <small>
-                {t("health.overdue_count", {
-                  count: stats?.today?.overdue || 0,
-                })}
-              </small>
-            </div>
-            <div className="glass-card health-card">
-              <dt>{t("health.next_dose")}</dt>
-              <dd>
-                <HealthDate value={stats?.next?.scheduled_at} />
-              </dd>
-              <small>
-                {stats?.next?.name || t("health.treatment_no_slots")}
-              </small>
-            </div>
-          </dl>
+          <div className="health-day-summary glass-card health-card">
+            <strong>{t("health.taken_of_planned", { taken: stats?.today?.taken ?? 0, planned: stats?.today?.planned ?? 0 })}</strong>
+            <progress aria-label={t("health.today_doses")} value={stats?.today?.taken ?? 0} max={Math.max(stats?.today?.planned ?? 0, 1)} />
+          </div>
         ))}
-      <label className="health-search-wrap">
+      {overview && <label className="health-search-wrap">
         <Search size={18} />
         <input
           aria-label={t("health.search")}
@@ -117,7 +86,7 @@ export default function TreatmentList({
             setPage(0);
           }}
         />
-      </label>
+      </label>}
       {query.isLoading ? (
         <HealthLoading />
       ) : query.isError ? (
@@ -129,6 +98,7 @@ export default function TreatmentList({
           {rows.map((record) => (
             <TreatmentCard
               key={record.id}
+              compact={!overview}
               record={record}
               userId={userId}
               navigate={navigate}

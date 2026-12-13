@@ -190,9 +190,9 @@ for (const width of [320, 768, 1440]) {
     await routeTo(page, 'health/today');
     await expect(page.getByTestId('health-guide')).toBeVisible();
     await expect(page.getByTestId('global-push-toggle')).toHaveCount(0);
-    await page
-      .getByRole('button', { name: 'Ajustar notificações', exact: true })
-      .click();
+    // Push remains global; the compact guide no longer repeats a settings card.
+    await expect(page.getByRole('button', { name: 'Ajustar notificações', exact: true })).toHaveCount(0);
+    await routeTo(page, 'settings/general');
     await expect(page.getByTestId('global-push-toggle')).toHaveAttribute(
       'aria-pressed',
       'false',

@@ -1,3 +1,4 @@
+import HealthActions from './HealthActions';
 import { treatmentDisplayStatus } from '../../lib/treatmentLifecycle';
 import React, { useState, useEffect, useRef } from "react";
 import { Check, Clock, Edit, Pill } from "lucide-react";
@@ -10,7 +11,6 @@ import {
 } from "../../hooks/useTreatments";
 import { deviceTimeZone, scheduleLabel } from "../../lib/treatmentEngine";
 import {
-  HealthDate,
   HealthModal,
   HealthStatus,
   HealthLoading,
@@ -25,7 +25,7 @@ const statusKeys = {
   canceled: "status_cancelled",
 };
 
-export default function TreatmentCard({ record, userId, navigate, onForm }) {
+export default function TreatmentCard({ record, userId, navigate, onForm, compact = false }) {
   const { t, i18n } = useTranslation();
   const save = useRecordDose(userId);
   const undo = useUndoDose(userId);
@@ -165,57 +165,34 @@ export default function TreatmentCard({ record, userId, navigate, onForm }) {
           <button className="health-treatment-link" onClick={() => view()}>
             {record.name}
           </button>
-          <HealthStatus status={displayStatus} />
+          {displayStatus !== "active" && <HealthStatus status={displayStatus} />}
           <p className="health-muted">
             {record.dose} · {scheduleLabel(record.schedule, t)}
           </p>
         </div>
+        <HealthActions>
+          <button className="btn-secondary" onClick={view}>{t("health.view_treatment")}</button>
         {onForm && (
           <button
-            className="btn-secondary health-icon"
+            className="btn-secondary"
             aria-label={t("health.edit_named_treatment", { name: record.name })}
             onClick={() => open("edit")}
           >
             <Edit size={18} />
+            {t("health.edit_treatment")}
           </button>
         )}
-      </header>
-      {record.total_predicted != null ? (
-        <>
-          <p>
-            {t("health.taken_of_planned", {
-              taken: record.taken_total,
-              planned: record.total_predicted,
-            })}
-          </p>
-          <progress
-            aria-label={t("health.treatment_summary")}
-            value={record.taken_total}
-            max={Math.max(record.total_predicted, 1)}
-          />
-          {record.ends_on && (
-            <p className="health-muted">
-              {t("health.ends_on")}:{" "}
-              <HealthDate value={record.ends_on} dateOnly />
-            </p>
+          {record.status !== "finished" && !periodEnded && (
+            <button className="btn-secondary health-danger" disabled={busy} onClick={() => open("finish")}>
+              {t("health.treatment_finish")}
+            </button>
           )}
-        </>
-      ) : (
-        <p>{t("health.treatment_duration_continuous")}</p>
-      )}
-      {record.last_taken_at && (
-        <p className="health-dose-info">
-          <Clock size={16} />
-          {t("health.last_taken")}:{" "}
-          <time dateTime={record.last_taken_at}>
-            {date(record.last_taken_at)}
-          </time>
-        </p>
-      )}
+        </HealthActions>
+      </header>
       {periodEnded ? <p className="health-muted">{t("health.period_ended_hint")}</p> : <>
-      <p className="health-dose-info">
+      {!compact && <p className="health-dose-info">
         {t("health.next_dose")}: <span>{date(record.next_at)}</span>
-      </p>
+      </p>}
       <h3>{t("health.today_doses")}</h3>
       {slots.length ? (
         <div className="health-dose-buttons">
@@ -247,7 +224,6 @@ export default function TreatmentCard({ record, userId, navigate, onForm }) {
                   )}
                   <strong>{time(slot.scheduled_at)}</strong>
                 </span>
-                <small>{label}</small>
               </button>
             );
           })}
@@ -255,27 +231,12 @@ export default function TreatmentCard({ record, userId, navigate, onForm }) {
       ) : (
         <p className="health-muted">{t("health.treatment_no_slots")}</p>
       )}
-      <p className="health-muted">{t("health.dose_card_hint")}</p>
       </>}
       {error && !action && (
         <p role="alert" className="health-error">
           {t(`health.${error}`, { defaultValue: t("health.error") })}
         </p>
       )}
-      <footer className="health-actions health-dose-card-footer">
-        <button className="btn-secondary" onClick={() => view()}>
-          {t("health.view_treatment")}
-        </button>
-        {record.status !== "finished" && !periodEnded && (
-          <button
-            className="btn-secondary health-danger"
-            disabled={busy}
-            onClick={() => open("finish")}
-          >
-            {t("health.treatment_finish")}
-          </button>
-        )}
-      </footer>
       {action?.kind === "edit" && (
         <HealthModal
           title={t("health.edit_treatment")}
