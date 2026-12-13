@@ -2,46 +2,78 @@
  * - Shell (navegação): rede com fallback para o cache offline.
  * * Assets: cache-first com revalidação em segundo plano.
  * - APIs (Supabase): sempre rede — dados ficam no Dexie/React Query.
- * - Push (Minhas Finanças): exibe o lembrete e abre a aba ao clicar. */
+ * - Push global: abre registros e encaminha ações para o app autenticado. */
 
+// Notifications carry identifiers only. Writes run in the app after login;
+// the worker never reads session storage or sends authenticated API requests.
+const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+function localUrl(value) {
+  try {
+    const url = new URL(value || '/', self.location.origin);
+    url.hash = '';
+    return url.origin === self.location.origin ? url.href : new URL('/', self.location.origin).href;
+  } catch { return new URL('/', self.location.origin).href; }
+}
+function savePushProof(intent) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('pc-notification-actions', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('intents', { keyPath: 'requestId' });
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const transaction = db.transaction('intents', 'readwrite');
+      const store = transaction.objectStore('intents');
+      const cursor = store.openCursor();
+      cursor.onsuccess = () => {
+        const row = cursor.result;
+        if (row) {
+          if (Date.now() - Date.parse(row.value.createdAt) > 15 * 60000) row.delete();
+          row.continue();
+        }
+      };
+      store.put(intent);
+      transaction.oncomplete = () => { db.close(); resolve(); };
+      transaction.onerror = transaction.onabort = () => { db.close(); reject(transaction.error); };
+    };
+  });
+}
 self.addEventListener('push', (event) => {
   let payload = {};
-  try {
-    payload = event.data ? event.data.json() : {};
-  } catch {
-    payload = {};
-  }
+  try { payload = event.data ? event.data.json() : {}; } catch { /* malformed */ }
+  if (!payload || typeof payload !== 'object') return;
   if (payload.type && !['mf-reminder', 'health-reminder'].includes(payload.type)) return;
-  const title = payload.title || 'Minhas Finanças';
-  const options = {
-    body: payload.body || '',
-    tag: payload.tag || 'mf-reminder',
-    renotify: payload.type !== 'health-reminder',
-    data: { url: payload.url || '/?tab=minhasfinancas-transactions' },
-  };
-  event.waitUntil(self.registration.showNotification(title, options));
+  const health = payload.type === 'health-reminder' ? payload.notificationAction : null;
+  const valid = health && uuid(health.ownerId) && uuid(health.reminderId) && Number.isFinite(Date.parse(health.remindAt));
+  const actions = valid && Array.isArray(payload.actions) ? payload.actions.filter(item =>
+    item && ['take', 'snooze'].includes(item.action) && typeof item.title === 'string').slice(0, 2).map(item => ({ action: item.action, title: item.title.slice(0, 120) })) : [];
+  event.waitUntil(self.registration.showNotification(payload.title || 'Personal Control', {
+    body: payload.body || '', tag: payload.tag || 'mf-reminder',
+    renotify: payload.type !== 'health-reminder', actions,
+    data: { url: localUrl(payload.url), health: valid ? health : null },
+  }));
 });
-
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/';
-  event.waitUntil(
-    self.clients
-      .matchAll({ type: 'window', includeUncontrolled: true })
-      .then((windows) => {
-        for (const win of windows) {
-          if ('focus' in win) {
-            try {
-              win.navigate(url);
-            } catch {
-              /* versão antiga: só foca */
-            }
-            return win.focus();
-          }
-        }
-        return self.clients.openWindow(url);
-      })
-  );
+  const data = event.notification.data || {};
+  const url = new URL(localUrl(data.url));
+  let intent = null;
+  if (['take', 'snooze'].includes(event.action) && data.health &&
+    (event.notification.actions || []).some(item => item.action === event.action)) {
+    intent = { ownerId: data.health.ownerId, reminderId: data.health.reminderId, remindAt: data.health.remindAt, action: event.action, createdAt: new Date().toISOString(), requestId: crypto.randomUUID() };
+    // Fragment is never sent to the server and is removed after login.
+    url.hash = 'pc-notification=' + encodeURIComponent(JSON.stringify(intent));
+  }
+  event.waitUntil((async () => {
+    if (intent) {
+      try { await savePushProof(intent); } catch { url.hash = ''; }
+    }
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const win of windows) {
+      if (!win.url || new URL(win.url).origin !== self.location.origin) continue;
+      try { await win.navigate(url.href); return await win.focus(); } catch { /* try another window */ }
+    }
+    return self.clients.openWindow(url.href);
+  })());
 });
 
 const CACHE = 'personalcontrol-shell-v2';

@@ -134,13 +134,14 @@ for (const mode of [
             return Promise.resolve(Response.json(null));
           equal(
             url.searchParams.get("select"),
-            "id,medication_id,scheduled_at",
+            "id,medication_id,scheduled_at,remind_at",
           );
           return Promise.resolve(
             Response.json({
               id: "r1",
               medication_id: mode === "appointment" ? null : "m1",
               scheduled_at: "2026-11-23T18:00:00Z",
+              remind_at: "2026-11-23T18:00:00Z",
             }),
           );
         }
@@ -245,6 +246,8 @@ for (const mode of [
         );
         equal(response.status, 200);
         equal(payloads.length, 1);
+        equal(payloads[0].notificationAction, { ownerId: "owner", reminderId: "r1", remindAt: "2026-11-23T18:00:00Z" });
+        equal((payloads[0].actions as {action:string}[]).map(action => action.action), mode === "appointment" ? ["snooze"] : ["take", "snooze"]);
         equal(
           medicationReads,
           [

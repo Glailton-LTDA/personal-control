@@ -1,3 +1,4 @@
+import { createNotificationIntent, runHealthNotificationAction } from '../../lib/notifications/healthActions';
 import { useEffect, useMemo, useRef } from "react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { listHealth, dismissHealth } from "../../lib/health";
@@ -30,6 +31,7 @@ export function HealthNotificationSource({
   active = true,
 }) {
   const uid = user.id;
+  const commands = useRef(new Map());
   const sync = useHealthReminderSync(uid, active ? 60000 : 300000);
   const query = useInfiniteQuery({
     queryKey: ["health", uid, "notification-feed"],
@@ -76,6 +78,16 @@ export function HealthNotificationSource({
               : "health.notification_scheduled",
           onOpen: () => navigate(`health/${kind}/${id}`),
           onDismiss: () => dismissReminder(row.id),
+          actions: !row.dismissed_at && new Date(row.remind_at).getTime() <= now ? [
+            ...(row.medication_id && new Date(row.scheduled_at).getTime() <= now ? ['take'] : []), 'snooze',
+          ].map(action => ({ id: action, labelKey: `notifications.${action}`, onRun: async () => {
+            const key = `${row.id}:${row.remind_at}:${action}`;
+            if (!commands.current.has(key)) commands.current.set(key, createNotificationIntent(uid, row, action));
+            const result = await runHealthNotificationAction(uid, commands.current.get(key));
+            commands.current.delete(key);
+            for (const key of [['health', uid, 'notification-feed'], ['health', uid, 'reminders'], ['health', uid, 'doses'], ['treatments', uid], ['my-day', uid]]) client.invalidateQueries({ queryKey: key });
+            return result;
+          } })) : [],
         };
       }),
       count: query.data?.pages[0]?.total ?? rows.length,
@@ -92,6 +104,8 @@ export function HealthNotificationSource({
     };
   }, [
     now,
+    uid,
+    client,
     query.data,
     query.isLoading,
     query.isError,

@@ -4930,3 +4930,10 @@ select.glass-input {
 
 .modal-overlay > .glass-card { overflow-y: auto; }
 .record-dialog-header button { min-width: 44px; min-height: 44px; }
+
+/* Finance FAB stays above the mobile navigation, including the home indicator. */
+@media (max-width: 767px) {
+  .mf-contextual-fab {
+    bottom: calc(65px + 1.5rem + env(safe-area-inset-bottom)) !important;
+  }
+}

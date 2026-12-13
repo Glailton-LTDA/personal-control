@@ -202,3 +202,12 @@ it("includes every registered source by default even when it is not present in t
   open();
   expect(screen.getByText("Synthetic trip")).toBeVisible();
 });
+it('runs registered module actions once, keeps errors private and supports retry', async () => {
+  const run = vi.fn().mockRejectedValueOnce(new Error('private detail')).mockResolvedValue('snoozed');
+  health = feed([item('health', { actions: [{ id: 'snooze', labelKey: 'notifications.snooze', onRun: run }] })]);
+  setup(); open();
+  fireEvent.click(screen.getByRole('button', { name: 'notifications.snooze' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('notifications.action_error');
+  fireEvent.click(screen.getByRole('button', { name: 'notifications.snooze' }));
+  await screen.findByText('notifications.snoozed'); expect(run).toHaveBeenCalledTimes(2);
+});

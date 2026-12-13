@@ -13,10 +13,19 @@
     "refresh": "Atualizar",
     "retry": "Tentar novamente",
     "source_error": "Não foi possível carregar os avisos deste módulo.",
-    "action_error": "Não foi possível dispensar a notificação. Tente novamente.",
+    "action_error": "Não foi possível concluir a ação. Tente novamente.",
     "open": "Abrir registro",
     "dismiss": "Dispensar",
     "load_more": "Carregar mais",
-    "more_in_module": "Pode haver outros avisos. Abra o módulo para consultar todos."
+    "more_in_module": "Pode haver outros avisos. Abra o módulo para consultar todos.",
+    "take": "Registrar dose",
+    "snooze": "Adiar 10 min",
+    "processing": "Processando ação da notificação…",
+    "taken": "Dose registrada.",
+    "snoozed": "Lembrete adiado por 10 minutos.",
+    "already_handled": "Este lembrete já foi atendido ou atualizado.",
+    "notification_wrong_account": "Entre na conta que recebeu esta notificação para agir.",
+    "notification_action_expired": "Esta ação expirou. Abra o registro para continuar.",
+    "action_done": "Ação concluída."
   }
 }

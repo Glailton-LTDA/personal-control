@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useState } from "react";
+import React, { useCallback, useEffect, useId, useState, useRef } from "react";
 import { Bell, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,6 +20,8 @@ export default function NotificationCenter({
   const [filter, setFilter] = useState("all");
   const [feeds, setFeeds] = useState({});
   const [busy, setBusy] = useState(null);
+  const flight = useRef(false);
+  const [result, setResult] = useState(null);
   const [actionError, setActionError] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const publish = useCallback(
@@ -57,17 +59,22 @@ export default function NotificationCenter({
   );
   const close = () => {
     setOpen(false);
+    setResult(null);
     setActionError(false);
   };
-  const dismiss = async (item) => {
-    if (busy) return;
+  const dismiss = async (item, action = item.onDismiss) => {
+    if (flight.current) return;
+    flight.current = true;
+    setResult(null);
     setBusy(item.id);
     setActionError(false);
     try {
-      await item.onDismiss();
+      const value = await action();
+      if (value) setResult(['taken', 'snoozed', 'already_handled'].includes(value) ? value : 'action_done');
     } catch {
       setActionError(true);
     } finally {
+      flight.current = false;
       setBusy(null);
     }
   };
@@ -147,6 +154,7 @@ export default function NotificationCenter({
               ),
             )}
           </div>
+          {result && <p role="status">{t(`notifications.${result}`)}</p>}
           {actionError && (
             <p role="alert" className="notification-center-error">
               {t("notifications.action_error")}
@@ -229,6 +237,8 @@ export default function NotificationCenter({
                             >
                               {t("notifications.open")}
                             </button>
+                            {item.actions?.map(action => <button key={action.id} type="button" className="btn-secondary"
+                              disabled={!!busy} onClick={() => dismiss(item, action.onRun)}>{t(action.labelKey)}</button>)}
                             {item.onDismiss && (
                               <button
                                 type="button"

@@ -1,3 +1,4 @@
+import { runHealthNotificationAction } from '../../lib/notifications/healthActions';
 import React from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { render, waitFor } from "@testing-library/react";
@@ -14,6 +15,7 @@ vi.mock("../../lib/notifications/finance", () => ({
   loadFinanceNotifications: vi.fn(),
 }));
 vi.mock("../../hooks/useHealth", () => ({ useHealthReminderSync: vi.fn() }));
+vi.mock('../../lib/notifications/healthActions', async original => ({ ...(await original()), runHealthNotificationAction: vi.fn() }));
 let sync;
 beforeEach(() => {
   vi.clearAllMocks();
@@ -238,4 +240,22 @@ it.each([FinanceNotificationSource, HealthNotificationSource])('reduces closed p
   root.rerender(make(true));
   await waitFor(()=>expect(read).toHaveBeenCalledTimes(3));
   root.unmount();client.clear();vi.useRealTimers();
+});
+
+it('offers due medication actions with stable retries and owner-scoped invalidation', async () => {
+  listHealth.mockResolvedValue({ rows: [reminder('medication', { scheduled_at: '2026-11-18T08:00:00Z' })], hasNext: false });
+  runHealthNotificationAction.mockRejectedValueOnce(new Error('temporary')).mockResolvedValue('taken');
+  const state=setup(HealthNotificationSource);
+  await waitFor(()=>expect(state.feed().items).toHaveLength(1));
+  const actions=state.feed().items[0].actions;
+  expect(actions.map(a=>a.id)).toEqual(['take','snooze']);
+  await expect(actions[0].onRun()).rejects.toThrow('temporary');
+  await actions[0].onRun();
+  expect(runHealthNotificationAction.mock.calls[1]).toEqual(runHealthNotificationAction.mock.calls[0]);
+  expect(state.invalidate).toHaveBeenCalledWith({queryKey:['treatments','owner']});
+});
+it('never offers mutating actions for dismissed or future reminders', async () => {
+  listHealth.mockResolvedValue({rows:[reminder('exam',{dismissed_at:'2026-11-18T08:00:00Z'}),reminder('appointment',{remind_at:'2027-01-01T00:00:00Z'})],hasNext:false});
+  const state=setup(HealthNotificationSource); await waitFor(()=>expect(state.feed().items).toHaveLength(2));
+  expect(state.feed().items.every(item=>item.actions.length===0)).toBe(true);
 });
