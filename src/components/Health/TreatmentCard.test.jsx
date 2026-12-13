@@ -87,6 +87,7 @@ describe("dose cards", () => {
     ).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Synthetic" }));
     expect(navigate).toHaveBeenCalledWith("health/medications/m1");
+    fireEvent.click(screen.getByLabelText("health.more_actions"));
     fireEvent.click(
       screen.getByRole("button", { name: "health.view_treatment" }),
     );
@@ -95,6 +96,7 @@ describe("dose cards", () => {
       medication: { ...row, notes: "Keep existing notes" },
       schedule: row.schedule,
     };
+    fireEvent.click(screen.getByLabelText("health.more_actions"));
     fireEvent.click(
       screen.getByRole("button", {
         name: "health.edit_named_treatment Synthetic",
@@ -232,6 +234,7 @@ describe("dose cards", () => {
   });
   it("supports ending a treatment after confirmation with optimistic concurrency", async () => {
     renderCard();
+    fireEvent.click(screen.getByLabelText("health.more_actions"));
     fireEvent.click(
       screen.getByRole("button", { name: "health.treatment_finish" }),
     );
@@ -247,7 +250,7 @@ describe("dose cards", () => {
       ),
     );
   });
-  it("renders continuous legacy/empty cards and last-dose information", () => {
+  it("keeps empty legacy cards compact and moves last-dose information to details", () => {
     renderCard({
       ...row,
       total_predicted: null,
@@ -256,14 +259,12 @@ describe("dose cards", () => {
       next_at: null,
       last_taken_at: "2026-11-23T06:00:00Z",
     });
-    expect(
-      screen.getByText("health.treatment_duration_continuous"),
-    ).toBeVisible();
+
     expect(screen.getByText("health.treatment_no_slots")).toBeVisible();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
-    expect(screen.getByText(/health.last_taken/)).toBeVisible();
+    expect(screen.queryByText(/health.last_taken/)).not.toBeInTheDocument();
   });
-  it("shows finite end date and prevents edits to completed/canceled dose records", () => {
+  it("keeps finite cards compact and prevents edits to completed/canceled dose records", () => {
     renderCard({
       ...row,
       status: "finished",
@@ -274,7 +275,7 @@ describe("dose cards", () => {
       screen.queryByRole("button", { name: "health.treatment_finish" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /06:00/ })).toBeDisabled();
-    expect(screen.getByText(/health.ends_on/)).toBeVisible();
+    expect(screen.queryByText(/health.ends_on/)).not.toBeInTheDocument();
   });
   it("disables actions during mutations", () => {
     mocks.busy = true;
@@ -285,7 +286,7 @@ describe("dose cards", () => {
   });
 });
 
-  it('shows a distinct ended period with counts and history access, without active-dose controls', () => {
+  it('shows a distinct ended period with history access, without active-dose controls', () => {
     const navigate=vi.fn();
     renderCard({...row,period_ended:true,taken_total:83,total_predicted:90,today:{slots:[]}}, {navigate});
     expect(screen.getByText('health.status_period_ended')).toBeVisible();
@@ -294,9 +295,15 @@ describe("dose cards", () => {
     expect(screen.queryByText('health.today_doses')).not.toBeInTheDocument();
     expect(screen.queryByText('health.dose_card_hint')).not.toBeInTheDocument();
     expect(screen.queryByRole('button',{name:'health.treatment_finish'})).not.toBeInTheDocument();
-    expect(screen.getByRole('progressbar')).toHaveAttribute('value','83');
-    expect(screen.getByRole('progressbar')).toHaveAttribute('max','90');
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('health.more_actions'));
     fireEvent.click(screen.getByRole('button',{name:'health.view_treatment'}));
     expect(navigate).toHaveBeenCalledWith('health/medications/m1');
     expect(mocks.take).not.toHaveBeenCalled();
   });
+
+it('focuses Today cards on actionable dose times without repeating the next-dose date', () => {
+  renderCard(row, { compact: true });
+  expect(screen.queryByText(/health.next_dose/)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '14:00 health.dose_overdue' })).toBeEnabled();
+});

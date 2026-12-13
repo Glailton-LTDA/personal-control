@@ -342,7 +342,9 @@
     "today_reminders": "Lembretes de hoje",
     "status_period_ended": "Período encerrado",
     "period_ended_hint": "O período previsto terminou. Você ainda pode corrigir doses anteriores no histórico ou calendário.",
-    "treatment_status_closed": "Encerrados"
+    "treatment_status_closed": "Encerrados",
+    "more_actions": "Mais ações",
+    "add_record": "Adicionar registro"
   },
   "nav": {
     "health": "Guia médico",

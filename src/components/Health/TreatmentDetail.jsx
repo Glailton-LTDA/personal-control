@@ -1,5 +1,5 @@
 import { treatmentDisplayStatus } from '../../lib/treatmentLifecycle';
-import ActionBar from '../ui/ActionBar';
+import HealthActions from './HealthActions';
 import React, { useState } from "react";
 import {
   ArrowLeft,
@@ -261,7 +261,7 @@ export default function TreatmentDetail({
             {medication.dose} · {scheduleLabel(schedule, t)}
           </p>
         </div>
-        <ActionBar context="page" className="health-actions" busy={busy}>
+        <HealthActions>
           {medication.status !== "finished" && !periodEnded && (
             <>
               <button
@@ -323,7 +323,7 @@ export default function TreatmentDetail({
             <Edit size={18} />
             {t("health.edit_treatment")}
           </button>
-        </ActionBar>
+        </HealthActions>
       </header>
       {periodEnded && <p className="health-muted">{t("health.period_ended_hint")}</p>}
       {error && !recording && !stateAction && (

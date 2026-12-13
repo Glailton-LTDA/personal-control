@@ -34,6 +34,11 @@ test.describe('PC-003 persistent actions', { tag: '@responsive' }, () => {
           await page.goto('/' + route);
           await page.waitForLoadState('networkidle');
           expect(errors, `Page errors on ${route}`).toEqual([]);
+          if (route === 'health/medications/medication') {
+            // Medication secondary actions now live in a compact disclosure.
+            await inViewport(page.locator('.health-secondary-actions > summary'), page);
+            continue;
+          }
           const bar = page.locator('.action-bar[data-context=page]');
           await inViewport(bar, page);
           await page.evaluate(() =>

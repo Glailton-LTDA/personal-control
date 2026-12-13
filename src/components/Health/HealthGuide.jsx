@@ -1,5 +1,5 @@
 import ActionBar from '../ui/ActionBar';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -290,7 +290,7 @@ function Today({ userId, navigate, onForm, refresh }) {
   };
   return (
     <div className="health-section">
-      <div className="health-quick-actions">
+      <details className="health-create-actions"><summary className="btn-secondary">{t("health.add_record")}</summary><div className="health-quick-actions">
         {HEALTH_KINDS.map((kind) => {
           const Icon = ICONS[kind];
           return (
@@ -312,10 +312,34 @@ function Today({ userId, navigate, onForm, refresh }) {
           {t('health.new_dose')}
         </button>
       </div>
+      </details>
+      <div className="health-today-layout">
       <section className="health-section" aria-label={t('health.today_doses')}>
         <h2>{t('health.today_doses')}</h2>
         <TreatmentList userId={userId} navigate={navigate} onForm={onForm} overview={false} />
       </section>
+      <div className="health-dashboard-grid">
+        <RecordList
+          userId={userId}
+          kind="appointments"
+          navigate={navigate}
+          compact
+          after={start.toISOString()}
+          soonestFirst
+          status="scheduled"
+        />
+        <RecordList
+          userId={userId}
+          kind="exams"
+          navigate={navigate}
+          compact
+          after={start.toISOString()}
+          soonestFirst
+          status="scheduled"
+        />
+      </div>
+      </div>
+      <details className="health-reminder-disclosure"><summary>{t('health.today_reminders')}</summary>
       <div className="health-dashboard-grid">
         <section className="glass-card health-card health-section">
           <h2>{t('health.today_reminders')}</h2>
@@ -408,37 +432,9 @@ function Today({ userId, navigate, onForm, refresh }) {
             onPage={setPage}
           />
         </section>
-        <section className="glass-card health-card">
-          <h2>{t('push.title')}</h2>
-          <p className="health-muted">{t('push.manage_hint')}</p>
-          <button
-            className="btn-secondary"
-            onClick={() => navigate('settings/general')}
-          >
-            {t('push.open_settings')}
-          </button>
-        </section>
       </div>
-      <div className="health-dashboard-grid">
-        <RecordList
-          userId={userId}
-          kind="appointments"
-          navigate={navigate}
-          compact
-          after={start.toISOString()}
-          soonestFirst
-          status="scheduled"
-        />
-        <RecordList
-          userId={userId}
-          kind="exams"
-          navigate={navigate}
-          compact
-          after={start.toISOString()}
-          soonestFirst
-          status="scheduled"
-        />
-      </div>
+      </details>
+
     </div>
   );
 }
@@ -709,8 +705,14 @@ export default function HealthGuide({
   );
   const refresh = () =>
     client.invalidateQueries({ queryKey: ['health', userId] });
-  if (!userId) return <p role="alert">{t('health.auth_required')}</p>;
   const current = screen === 'treatments' ? 'medications' : Object.hasOwn(ICONS, screen) ? screen : 'today';
+  const tabsRef = useRef(null);
+  useEffect(() => {
+    const nav = tabsRef.current;
+    const active = nav?.querySelector('[aria-current="page"]');
+    if (active) nav.scrollLeft = active.offsetLeft - nav.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+  }, [current]);
+  if (!userId) return <p role="alert">{t('health.auth_required')}</p>;
   return (
     <div className="health-guide" data-testid="health-guide">
       <header className="health-header">
@@ -727,6 +729,7 @@ export default function HealthGuide({
         </span>
       </header>
       <nav
+        ref={tabsRef}
         className="health-tabs health-module-tabs"
         aria-label={t('health.title')}
       >
