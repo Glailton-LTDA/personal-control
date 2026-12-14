@@ -13,10 +13,19 @@
     "refresh": "Actualizar",
     "retry": "Reintentar",
     "source_error": "No se pudieron cargar los avisos de este módulo.",
-    "action_error": "No se pudo descartar la notificación. Inténtalo de nuevo.",
+    "action_error": "No se pudo completar la acción. Inténtalo de nuevo.",
     "open": "Abrir registro",
     "dismiss": "Descartar",
     "load_more": "Cargar más",
-    "more_in_module": "Puede haber más avisos. Abre el módulo para verlos todos."
+    "more_in_module": "Puede haber más avisos. Abre el módulo para verlos todos.",
+    "take": "Registrar dosis",
+    "snooze": "Posponer 10 min",
+    "processing": "Procesando acción de la notificación…",
+    "taken": "Dosis registrada.",
+    "snoozed": "Recordatorio pospuesto 10 minutos.",
+    "already_handled": "Este recordatorio ya fue atendido o actualizado.",
+    "notification_wrong_account": "Inicia sesión en la cuenta que recibió esta notificación para actuar.",
+    "notification_action_expired": "Esta acción ha caducado. Abre el registro para continuar.",
+    "action_done": "Acción completada."
   }
 }

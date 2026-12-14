@@ -13,10 +13,19 @@
     "refresh": "Refresh",
     "retry": "Retry",
     "source_error": "Could not load alerts from this module.",
-    "action_error": "Could not dismiss the notification. Try again.",
+    "action_error": "Unable to complete the action. Please try again.",
     "open": "Open record",
     "dismiss": "Dismiss",
     "load_more": "Load more",
-    "more_in_module": "There may be more alerts. Open the module to see them all."
+    "more_in_module": "There may be more alerts. Open the module to see them all.",
+    "take": "Record dose",
+    "snooze": "Snooze 10 min",
+    "processing": "Processing notification action…",
+    "taken": "Dose recorded.",
+    "snoozed": "Reminder snoozed for 10 minutes.",
+    "already_handled": "This reminder has already been handled or updated.",
+    "notification_wrong_account": "Sign in to the account that received this notification to act.",
+    "notification_action_expired": "This action has expired. Open the record to continue.",
+    "action_done": "Action completed."
   }
 }

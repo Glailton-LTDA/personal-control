@@ -1,4 +1,4 @@
-import { reminderContent } from "./content.ts";
+import { reminderContent, reminderActions } from "./content.ts";
 function equal(a: unknown, b: unknown) {
   if (JSON.stringify(a) !== JSON.stringify(b))
     throw new Error(`${JSON.stringify(a)} != ${JSON.stringify(b)}`);
@@ -49,3 +49,10 @@ Deno.test(
     equal(large.body.length < 180, true);
   },
 );
+
+Deno.test("actions are localized and only medication reminders offer dose recording", () => {
+  equal(reminderActions("pt", true), [{action:"take",title:"Registrar dose"},{action:"snooze",title:"Adiar 10 min"}]);
+  equal(reminderActions("en", false), [{action:"snooze",title:"Snooze 10 min"}]);
+  equal(reminderActions("es", true)[0].title, "Registrar dosis");
+  equal(reminderActions("constructor", false), reminderActions("pt", false));
+});

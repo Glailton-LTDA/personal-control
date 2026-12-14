@@ -18,3 +18,5 @@
  .notification-center-actions { display: grid; grid-template-columns: minmax(0,1fr); }
  .notification-center-source header { align-items: flex-start; flex-wrap: wrap; }
 }
+
+.notification-action-banner { position: fixed; top: 5rem; left: 1rem; right: 1rem; z-index: 1200; background: var(--bg-card); color: var(--text-main); border: 1px solid var(--glass-border); border-radius: 12px; padding: 1rem; box-shadow: 0 8px 24px #0004; }
