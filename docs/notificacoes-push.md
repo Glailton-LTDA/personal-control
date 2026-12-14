@@ -64,3 +64,22 @@ O deploy automático do frontend pela Vercel é independente do workflow do banc
 ### Resultado da validação
 
 Passaram lint sem avisos, build, 56 testes Vitest, 19 testes Playwright (12 de regressão do Guia médico e 7 dos Ajustes globais) e 7 testes Deno. Os testes SQL de migração/consentimento global e de segurança do Guia médico também passaram. Foram verificadas as larguras de 320, 768 e 1440 pixels nos Ajustes, incluindo seus contêineres. O build mantém os avisos de chunks grandes/imports dinâmicos já existentes no projeto.
+
+
+## PC-009 — Ações de notificações (2.14.0)
+
+A central global permite abrir registros, registrar uma dose pendente e adiar lembretes médicos por dez minutos. Financeiro continua abrindo o registro para revisão; esta entrega não efetiva pagamentos por push. O contrato `item.actions` permite que outros módulos registrem ações sem alterar o painel comum.
+
+Em navegadores com botões de Web Push, o worker médico envia rótulos traduzidos para registrar dose e adiar. Consultas e exames oferecem adiamento; o toque no corpo continua abrindo o registro. Navegadores que não exibem botões mantêm a abertura normal e as ações da central. Não há solicitação adicional de permissão para habilitar ações, nem novo controle de push por módulo.
+
+O service worker não lê credenciais ou executa consultas: um clique real cria um comprovante de uso único, de validade máxima de quinze minutos, no IndexedDB da origem. Somente identificadores, horário e comando são armazenados, sem nome de remédio, dose, tokens ou documentos. Registros vencidos são limpos na próxima gravação; um comprovante válido é consumido atomicamente. O fragmento de navegação nunca vai ao servidor e é removido da URL após login. Sem um comprovante correspondente, um link fabricado ou copiado não executa uma ação. Se o armazenamento estiver indisponível, o worker abre o registro sem executar a ação. A recuperação de uma falha preserva o comando validado apenas na memória da página.
+
+Depois do login, o cliente valida a identidade no Auth, confere o proprietário e consulta o lembrete pelo par usuário/ID, com projeção explícita. Uma notificação de outra conta não lê nem altera registros. A gravação de dose usa a RPC existente `health_dose_record`, com request ID estável, versão esperada zero e a dose da revisão de agenda em vigor naquela ocorrência. Uma dose já registrada ou pulada não é sobrescrita. Conflitos são tratados como erro recuperável, sem trocar a versão e repetir automaticamente uma escrita. Horários futuros e agendas substituídas não são aceitos.
+
+O adiamento compara o horário original e exige lembrete não dispensado na atualização. Dois cliques ou aparelhos não prorrogam o mesmo aviso repetidamente. O trigger existente `health_private.reset_delivery` limpa os marcadores de entrega e claim quando o horário muda. O worker só finaliza a entrega se o horário ainda for o mesmo que ele processou, preservando um adiamento concorrente.
+
+Não há polling novo, nem consultas de ação sem um clique. Apenas os caches do usuário relacionados a lembretes, tratamentos e Meu dia são invalidados depois da ação; consultas inativas não são carregadas em segundo plano. Não há SELECT curinga nas consultas novas.
+
+Esta entrega não exige migration Supabase. Para disponibilizar os botões em novos pushes é necessário publicar a função existente `health-reminders` junto com o frontend e o service worker. O workflow de publicação já inclui essa função. Nenhuma function nova, chave ou alteração de agendamento é necessária. Pushes antigos continuam abrindo o guia normalmente.
+
+O FAB de Finanças usa o mesmo afastamento da barra inferior que os outros botões flutuantes: 65px da navegação, mais espaço de toque e `safe-area-inset-bottom`. Os testes verificam a separação geométrica e o clique em diferentes pontos do botão Mais, inclusive em orientação horizontal.

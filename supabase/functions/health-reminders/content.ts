@@ -32,3 +32,11 @@ export function reminderContent(
     return generic;
   }
 }
+
+export function reminderActions(language: string, medication: boolean) {
+  const copy = messages[(Object.hasOwn(messages, language) ? language : "pt") as keyof typeof messages];
+  return [
+    ...(medication ? [{ action: "take", title: copy.action_take }] : []),
+    { action: "snooze", title: copy.action_snooze },
+  ];
+}

@@ -91,7 +91,7 @@ export default function MFAddMenu({
     <div ref={rootRef} style={{ position: 'relative', display: 'inline-flex' }}>
       <button
         type="button"
-        className="btn-primary"
+        className={isFab ? "btn-primary mf-contextual-fab" : "btn-primary"}
         data-testid={triggerTestId}
         aria-haspopup="menu"
         aria-expanded={open}

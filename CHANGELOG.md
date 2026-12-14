@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.14.0] - 2026-12-13
+
+### Melhorias
+- PC-009: ações de registrar dose e adiar lembretes na central global e em notificações push compatíveis, com alternativa dentro do aplicativo.
+- Execução autenticada por proprietário, proteção contra links fabricados, concorrência e repetição, sem novas migrations ou consultas periódicas.
+- Cobertura automática do service worker, incluindo navegação segura e cache offline.
+
+### Correções
+- FAB de Minhas Finanças posicionado acima da navegação inferior e da área segura, liberando o botão Mais em celulares.
+
+
 ## [2.13.0] - 2026-12-13
 
 ### Melhorias

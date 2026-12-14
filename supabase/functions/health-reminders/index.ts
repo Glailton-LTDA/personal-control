@@ -7,7 +7,7 @@ import {
   sendGlobalPush,
 } from "../_shared/push.ts";
 
-import { reminderContent } from "./content.ts";
+import { reminderContent, reminderActions } from "./content.ts";
 
 Deno.serve(async (request: Request) => {
   const secret = Deno.env.get("CRON_SECRET");
@@ -41,7 +41,7 @@ Deno.serve(async (request: Request) => {
           // Recheck after claiming: a dose may have been recorded or reminder snoozed.
           const { data: reminder, error } = await db
             .from("health_reminders")
-            .select("id,medication_id,scheduled_at")
+            .select("id,medication_id,scheduled_at,remind_at")
             .eq("id", row.id)
             .eq("user_id", row.user_id)
             .is("dismissed_at", null)
@@ -128,6 +128,8 @@ Deno.serve(async (request: Request) => {
                   await sendGlobalPush(db, sub, {
                     type: "health-reminder",
                     ...copy,
+                    actions: reminderActions(sub.language, Boolean(reminder.medication_id) && Date.parse(reminder.scheduled_at) <= Date.now()),
+                    notificationAction: { ownerId: row.user_id, reminderId: row.id, remindAt: reminder.remind_at },
                     tag: `health-${row.id}`,
                     url: medication
                       ? `/health/medications/${reminder.medication_id}`
@@ -148,7 +150,8 @@ Deno.serve(async (request: Request) => {
                 claimed_until: null,
               })
               .eq("user_id", row.user_id)
-              .eq("id", row.id);
+              .eq("id", row.id)
+              .eq("remind_at", reminder.remind_at);
         }),
       );
     }
