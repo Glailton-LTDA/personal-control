@@ -36,11 +36,11 @@ const day = (iso, delta) => {
   d.setUTCDate(d.getUTCDate() + delta);
   return d.toISOString().slice(0, 10);
 };
-export function financeCandidateBounds(accounts, today) {
-  const targets = [day(today, -3), today, day(today, 3)];
+export function financeCandidateBounds(accounts, today, advanceDays=3) {
+  const targets = [day(today, -3), today, day(today, advanceDays)];
   const closes = new Set();
   const start = shiftMonth(today.slice(0, 7), -2) + "-01";
-  for (let date = start; date <= day(today, 3); date = day(date, 1)) {
+  for (let date = start; date <= day(today, advanceDays); date = day(date, 1)) {
     if (
       accounts.some(
         (a) =>
@@ -61,7 +61,7 @@ export function financeCandidateBounds(accounts, today) {
     );
   return clauses.join(",");
 }
-export async function loadFinanceNotifications(userId, today) {
+export async function loadFinanceNotifications(userId, today, advanceDays=3) {
   if (!userId) throw new Error("auth_required");
   const accounts = await pages(() =>
     supabase
@@ -71,7 +71,7 @@ export async function loadFinanceNotifications(userId, today) {
       .order("id"),
   );
   const byId = Object.fromEntries(accounts.rows.map((a) => [a.id, a]));
-  const bounds = financeCandidateBounds(accounts.rows, today);
+  const bounds = financeCandidateBounds(accounts.rows, today, advanceDays);
   const candidates = await pages(() =>
     supabase
       .from("mf_transactions")
@@ -85,7 +85,7 @@ export async function loadFinanceNotifications(userId, today) {
   );
   const tx = planMFReminders(
     candidates.rows.filter((row) => byId[row.account_id]),
-    { accountsById: byId, todayISO: today, limit: 51 },
+    { accountsById: byId, todayISO: today, limit: 51, advanceDays },
   );
   const cards = accounts.rows.filter(
     (a) =>

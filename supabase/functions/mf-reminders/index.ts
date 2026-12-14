@@ -1,3 +1,4 @@
+import { readPushPreferences } from '../_shared/notification-preferences.ts';
 import {
   financeTransactionCopy,
   financeInvoiceCopy,
@@ -273,6 +274,8 @@ Deno.serve(async (req) => {
 
     let sent = 0;
     for (const [userId, userSubs] of byUser) {
+      const preferences=await readPushPreferences(supabase,userId);
+      if (!preferences.push_finance_transactions_enabled && !preferences.push_finance_invoices_enabled) continue;
       const [{ data: accounts }, { data: txs }] = await Promise.all([
         supabase
           .from("mf_accounts")
@@ -280,13 +283,13 @@ Deno.serve(async (req) => {
             "id,name,currency,linked_account_id,closing_day,due_day,closing_dynamic,due_business_days,account_type,archived_at",
           )
           .eq("user_id", userId),
-        supabase
+        preferences.push_finance_transactions_enabled ? supabase
           .from("mf_transactions")
           .select(
             "id,account_id,type,description,amount,status,payment_date,due_date,invoice_close,installments_current,installments_total",
           )
           .eq("user_id", userId)
-          .eq("status", "PENDENTE"),
+          .eq("status", "PENDENTE") : Promise.resolve({data:[]}),
       ]);
       const accountById: Record<string, Record<string, unknown>> = {};
       for (const acc of accounts ?? []) accountById[acc.id] = acc;
@@ -308,8 +311,8 @@ Deno.serve(async (req) => {
         if (!dueISO) continue;
         const diff = diffDays(dueISO, todayISO);
         let kind: string | null = null;
-        if (diff === 3) kind = "upcoming";
-        else if (diff === 0) kind = "today";
+        if (diff === 0) kind = "today";
+        else if (preferences.finance_reminder_days > 0 && diff === preferences.finance_reminder_days) kind = "upcoming";
         else if (diff === -3) kind = "overdue";
         if (!kind) continue;
         const account = accountById[tx.account_id] ?? null;
@@ -342,7 +345,7 @@ Deno.serve(async (req) => {
       // A linha em `mf_invoice_notifications` é a trava de idempotência:
       // se o cron rodar de novo no mesmo dia, o upsert não devolve linha
       // e o push não repete.
-      const cards = ((accounts ?? []) as CardAccount[]).filter(
+      const cards = (((preferences.push_finance_invoices_enabled ? accounts : []) ?? []) as CardAccount[]).filter(
         (acc) => acc.account_type === "CARTAO" && !acc.archived_at,
       );
       const closing = cards
@@ -496,6 +499,7 @@ Deno.serve(async (req) => {
           if (
             await sendGlobalPush(supabase, sub, {
               type: "mf-reminder",
+              category: "finance_invoices",
               tag: row.tag,
               ...financeInvoiceCopy(row, sub.language),
               url: "/minhasfinancas/cards",
@@ -510,8 +514,9 @@ Deno.serve(async (req) => {
           if (
             await sendGlobalPush(supabase, sub, {
               type: "mf-reminder",
+              category: "finance_transactions",
               tag: `mf-${row.txId}-${row.kind}`,
-              ...financeTransactionCopy(row, sub.language),
+              ...financeTransactionCopy({...row,advanceDays:preferences.finance_reminder_days}, sub.language),
               url: "/minhasfinancas/transactions",
               txId: row.txId,
               kind: row.kind,

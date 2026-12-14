@@ -80,3 +80,15 @@
 .app-push-privacy-label { display: flex; align-items: center; gap: 0.75rem; min-height: 44px; cursor: pointer; }
 .app-push-privacy-label input[type='checkbox'] { width: 20px; height: 20px; min-height: 20px; min-width: 20px; flex: 0 0 20px; padding: 0; margin: 0; accent-color: var(--primary); }
 .app-push-privacy-label span { min-width: 0; overflow-wrap: anywhere; }
+
+.app-notification-preferences { border-top: 1px solid var(--glass-border); margin-top: 1.5rem; padding-top: 1.25rem; min-width: 0; }
+.app-notification-preferences h4 { margin: 0; font-size: 1rem; }
+.app-notification-preferences fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.app-notification-preferences legend { font-weight: 600; margin: 0.5rem 0; }
+.notification-type-options { display: grid; gap: 0.25rem; }
+.notification-default-options { margin-top: 1rem; }
+.notification-default-options summary { min-height: 44px; cursor: pointer; padding: 0.5rem 0; }
+.notification-default-field { display: grid; grid-template-columns: minmax(0,1fr) minmax(100px,180px); gap: 0.75rem; align-items: center; margin: 1rem 0; }
+.notification-default-field select { width: 100%; min-width: 0; min-height: 44px; padding: 0.5rem; background: var(--input-bg); color: var(--text-main); border: 1px solid var(--glass-border); border-radius: 8px; }
+.notification-offset-options { margin: 1rem 0 !important; }
+@media(max-width:480px) { .notification-default-field { grid-template-columns: minmax(0,1fr); } }

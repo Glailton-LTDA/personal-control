@@ -1,3 +1,6 @@
+import { NotificationDefaultsContext } from '../lib/notificationDefaults';
+import { useNotificationPreferences } from '../hooks/useNotificationPreferences';
+import { NOTIFICATION_DEFAULTS, NOTIFICATION_PREFERENCE_FIELDS, normalizeNotificationPreferences, notificationPreferencesKey } from '../lib/notificationPreferences';
 import useVisibleViewport from '../hooks/useVisibleViewport';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
@@ -155,6 +158,9 @@ export default function Dashboard({ user }) {
   useVisibleViewport();
   const { t } = useTranslation();
   const menuClient = useQueryClient();
+  const notificationPreferences = useNotificationPreferences(user?.id, false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useMyDayInvalidation(user?.id);
   const { currentPath: activeTab, navigate: routerNavigate } = useRouter('launchpad');
   const activeRoute = parsePath(activeTab);
@@ -283,12 +289,14 @@ export default function Dashboard({ user }) {
         queryKey: ['shell-menu', user.id], staleTime: 0, retry: false,
         queryFn: async () => {
           const { data, error } = await supabase.from('notification_settings')
-            .select('menu_order, visible_modules').eq('user_id', user.id).maybeSingle();
+            .select(`menu_order, visible_modules,${NOTIFICATION_PREFERENCE_FIELDS}`).eq('user_id', user.id).maybeSingle();
           if (error) throw error;
           return data;
         },
       });
 
+      if (!mounted.current) return;
+      menuClient.setQueryData(notificationPreferencesKey(user.id), normalizeNotificationPreferences(data));
       if (data?.menu_order) {
         // Ensure new items in defaultMenuItems are added even to data from Supabase
         const currentIds = defaultMenuItems.map(i => i.id);
@@ -316,7 +324,7 @@ export default function Dashboard({ user }) {
     } catch {
       // Preserve cached preferences when the settings request fails.
     } finally {
-      setMenuReady(true);
+      if (mounted.current) setMenuReady(true);
     }
   }, [menuClient, user.id]);
 
@@ -370,6 +378,7 @@ export default function Dashboard({ user }) {
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
 
   return (
+    <NotificationDefaultsContext.Provider value={{userId:user.id,ready:menuReady,data:notificationPreferences.data || NOTIFICATION_DEFAULTS}}>
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', background: 'var(--bg-dark)', width: '100%' }}>
 
       {/* ── Main Header ── */}
@@ -442,7 +451,7 @@ export default function Dashboard({ user }) {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '0.75rem' : '1.5rem', flexShrink: 0 }}>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <NotificationCenter key={user?.id} user={user} navigate={navigate} showValues={showValues} />
+            <NotificationCenter preferences={notificationPreferences.data || (menuReady ? NOTIFICATION_DEFAULTS : null)} key={user?.id} user={user} navigate={navigate} showValues={showValues} />
             <button className="icon-btn" onClick={() => setShowValues(!showValues)} title={showValues ? t('dashboard.hide_values') : t('dashboard.show_values')}>
               {showValues ? <Eye size={18} /> : <EyeOff size={18} />}
             </button>
@@ -837,5 +846,6 @@ export default function Dashboard({ user }) {
         initialData={editingTransaction}
       /></React.Suspense>}
     </div>
+    </NotificationDefaultsContext.Provider>
   );
 }
