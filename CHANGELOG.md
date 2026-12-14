@@ -8,6 +8,9 @@
 - Central preserva avisos com push desativado e distingue lembretes suprimidos de notificações enviadas.
 - Preferências reutilizam a consulta inicial dos Ajustes, sem nova consulta periódica; consentimento do aparelho e tipo revalidados juntos antes de cada envio.
 
+### Testes
+- Cenários financeiros isolam as preferências de notificações e fixam a data do fechamento de fatura, evitando dependência de banco local e do relógio do CI.
+
 ### Banco de dados
 - Migration canônica adiciona preferências na tabela compartilhada, valida limites e permite a checagem de envio somente pela função autenticada do servidor. Publicar a migration antes das duas funções de lembretes e do frontend.
 
