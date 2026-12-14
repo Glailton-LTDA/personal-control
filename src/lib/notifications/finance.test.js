@@ -217,3 +217,12 @@ describe("global finance notification data", () => {
     );
   });
 });
+it('moves the bounded candidate window to the configured advance notice',async()=>{
+ transactions=[bill({id:'week',payment_date:'2026-11-25'}),bill({id:'old-default',payment_date:'2026-11-21'}),bill()];
+ const data=await loadFinanceNotifications('owner',TODAY,7);expect(data.reminders.map(row=>row.kind)).toEqual(['today','upcoming']);
+ const url=new URL(state.fetch.mock.calls.find(([raw])=>String(raw).includes('/mf_transactions'))[0]);expect(url.searchParams.get('or')).toContain('2026-11-25');expect(url.searchParams.get('or')).not.toContain('2026-11-21');
+});
+it('zero advance notice keeps today and overdue without an upcoming duplicate',async()=>{
+ transactions=[bill(),bill({id:'late',payment_date:'2026-11-15'}),bill({id:'soon',payment_date:'2026-11-21'})];
+ const data=await loadFinanceNotifications('owner',TODAY,0);expect(data.reminders.map(row=>row.kind)).toEqual(['overdue','today']);
+});

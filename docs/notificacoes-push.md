@@ -4,6 +4,8 @@ A ativação de push fica em **Ajustes → Geral → Notificações do aplicativ
 
 O sino do Minhas Finanças e o painel do Guia médico oferecem apenas links para os Ajustes. Nenhum deles solicita permissão, registra ou cancela inscrições.
 
+As preferências por tipo e as antecedências da conta estão descritas em [PC-010 — Preferências globais](notification-preferences.md). A ativação por aparelho continua independente.
+
 ## Reutilização da infraestrutura
 
 - O mesmo service worker e as mesmas chaves VAPID existentes continuam sendo usados. Não é necessário gerar outro par de chaves.

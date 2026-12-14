@@ -186,6 +186,7 @@ it.each(["overdue", "today", "upcoming", "invoice_closed"])(
     expect(loadFinanceNotifications).toHaveBeenCalledWith(
       "owner",
       "2026-11-18",
+      3,
     );
     expect(state.feed().lowerBound).toBe(true);
     state.feed().items[0].onOpen();
@@ -258,4 +259,18 @@ it('never offers mutating actions for dismissed or future reminders', async () =
   listHealth.mockResolvedValue({rows:[reminder('exam',{dismissed_at:'2026-11-18T08:00:00Z'}),reminder('appointment',{remind_at:'2027-01-01T00:00:00Z'})],hasNext:false});
   const state=setup(HealthNotificationSource); await waitFor(()=>expect(state.feed().items).toHaveLength(2));
   expect(state.feed().items.every(item=>item.actions.length===0)).toBe(true);
+});
+it('keeps suppressed and disabled medical reminders in the center without labeling them sent',async()=>{
+ listHealth.mockResolvedValue({rows:[reminder('medication',{delivered_at:'2026-11-18T08:01:00Z',suppressed_at:'2026-11-18T08:01:00Z'}),reminder('exam')],hasNext:false});
+ const state=setup(HealthNotificationSource,{preferences:{push_exams_enabled:false}});await waitFor(()=>expect(state.feed().items).toHaveLength(2));
+ expect(state.feed().items.map(item=>item.statusKey)).toEqual(['pushPrefs.suppressed','pushPrefs.disabled_notice']);
+});
+it('uses the cached finance lead time and leaves disabled push alerts available in the center',async()=>{
+ loadFinanceNotifications.mockResolvedValue({reminders:[{key:'upcoming',kind:'upcoming',dueISO:'2026-11-25'}],hasMore:false});
+ const state=setup(FinanceNotificationSource,{preferences:{finance_reminder_days:7,push_finance_transactions_enabled:false}});
+ await waitFor(()=>expect(state.feed().items).toHaveLength(1));expect(loadFinanceNotifications).toHaveBeenCalledWith('owner','2026-11-18',7);
+ expect(state.feed().items[0]).toMatchObject({statusKey:'pushPrefs.finance_upcoming',statusParams:{count:7}});
+});
+it('does not load finance candidates until account preferences are ready',()=>{
+ const state=setup(FinanceNotificationSource,{preferences:null});expect(loadFinanceNotifications).not.toHaveBeenCalled();expect(state.feed().loading).toBe(true);
 });

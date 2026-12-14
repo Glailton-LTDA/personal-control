@@ -13,8 +13,8 @@ const equal = (actual: unknown, expected: unknown) => {
       `Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
     );
 };
-Deno.test(
-  'finance worker uses global enrollment and respects an opt-out during planning',
+for(const mode of ['revoked','both-disabled','transactions-disabled','invoices-disabled','week','today-only','error']) Deno.test(
+  `finance worker honors account settings and rechecks device consent: ${mode}`,
   async () => {
     Deno.env.set('CRON_SECRET', 'test-secret');
     Deno.env.set('SUPABASE_URL', 'https://push.test');
@@ -25,9 +25,10 @@ Deno.test(
     Deno.env.set('MF_VAPID_MAILTO', 'mailto:test@example.com');
     const fetch = globalThis.fetch;
     const send = webpush.sendNotification;
-    let sent = 0;
+    let sent = 0;const payloads:Record<string,unknown>[]=[];
     const requests: URL[] = [];
-    webpush.sendNotification = async () => {
+    webpush.sendNotification = async (_subscription:unknown,body:unknown) => {
+      payloads.push(JSON.parse(String(body)));
       sent++;
       return {};
     };
@@ -37,10 +38,16 @@ Deno.test(
       month: '2-digit',
       day: '2-digit',
     }).format(new Date());
+    const due = new Date(`${today}T12:00:00Z`);if(mode==='week') due.setUTCDate(due.getUTCDate()+7);
     globalThis.fetch = ((input) => {
       const url = new URL(String(input));
       requests.push(url);
       let payload: unknown = [];
+      if(url.pathname.endsWith('/notification_settings')) {
+        if(mode==='error') return Promise.resolve(Response.json({message:'private error'},{status:400}));
+        payload={push_finance_transactions_enabled:!['both-disabled','transactions-disabled'].includes(mode),push_finance_invoices_enabled:!['both-disabled','invoices-disabled'].includes(mode),finance_reminder_days:mode==='week'?7:mode==='today-only'?0:3};
+      }
+      if(url.pathname.endsWith('/push_delivery_allowed')) payload=mode!=='revoked';
       if (
         url.pathname.endsWith('/push_subscriptions') &&
         url.searchParams.get('select') !== 'id'
@@ -73,8 +80,8 @@ Deno.test(
             description: 'Example',
             amount: 10,
             status: 'PENDENTE',
-            payment_date: today,
-            due_date: today,
+            payment_date: due.toISOString().slice(0,10),
+            due_date: due.toISOString().slice(0,10),
           },
         ];
       return Promise.resolve(Response.json(payload));
@@ -86,14 +93,22 @@ Deno.test(
           headers: { Authorization: 'Bearer test-secret' },
         }),
       );
+      if(mode==='error'){equal(response.status,500);equal(sent,0);equal(requests.filter(url=>url.pathname.endsWith('/mf_accounts')).length,0);return;}
       equal(response.status, 200);
-      equal(await response.json(), { success: true, sent: 0 });
-      equal(sent, 0);
+      const expected=['week','today-only','invoices-disabled'].includes(mode)?1:0;
+      equal(await response.json(), { success: true, sent: expected });
+      equal(sent, expected);
+      equal(requests.filter(url=>url.pathname.endsWith('/notification_settings')).length,1);
+      if(mode==='both-disabled'){equal(requests.filter(url=>url.pathname.endsWith('/mf_accounts')).length,0);return;}
+      if(mode==='transactions-disabled'){equal(requests.filter(url=>url.pathname.endsWith('/mf_transactions')).length,0);return;}
+      if(mode==='week') equal(payloads[0].title,'Example is due in 7 days');
+      if(mode==='today-only') equal(payloads[0].title,'Example is due today');
       equal(
         requests.filter((url) => url.pathname.endsWith('/push_subscriptions'))
           .length,
-        2,
+        1,
       );
+      equal(requests.filter(url=>url.pathname.endsWith('/push_delivery_allowed')).length,1);
       for (const url of requests) {
         if (url.searchParams.get('select')?.includes('*'))
           throw new Error('wildcard projection');

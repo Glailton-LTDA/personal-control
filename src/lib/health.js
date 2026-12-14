@@ -18,7 +18,7 @@ export const HEALTH_FIELDS = {
   doses:
     'id,medication_id,scheduled_at,taken_at,status,amount,medication:health_medications(name,dose)',
   reminders:
-    'id,medication_id,appointment_id,exam_id,scheduled_at,remind_at,delivered_at,dismissed_at,medication:health_medications(name,dose),appointment:health_appointments(name),exam:health_exams(name)',
+    'id,medication_id,appointment_id,exam_id,scheduled_at,remind_at,delivered_at,dismissed_at,suppressed_at,medication:health_medications(name,dose),appointment:health_appointments(name),exam:health_exams(name)',
 };
 const DETAILS = {
   conditions: ',notes',

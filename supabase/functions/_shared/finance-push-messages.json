@@ -1,7 +1,7 @@
 {
   "pt": {
     "transaction": "Lançamento",
-    "upcoming": "vence em 3 dias",
+    "upcoming": "vence em {{count}} dias",
     "today": "vence hoje",
     "overdue": "venceu há 3 dias",
     "extra": "(+{{count}} lembretes)",
@@ -11,11 +11,12 @@
     "due": "vence {{date}}",
     "open": "em aberto {{amount}}",
     "scheduled": "pagamento agendado",
-    "paid": "fatura paga"
+    "paid": "fatura paga",
+    "upcoming_one": "vence em {{count}} dia"
   },
   "en": {
     "transaction": "Transaction",
-    "upcoming": "is due in 3 days",
+    "upcoming": "is due in {{count}} days",
     "today": "is due today",
     "overdue": "was due 3 days ago",
     "extra": "(+{{count}} reminders)",
@@ -25,11 +26,12 @@
     "due": "due {{date}}",
     "open": "outstanding {{amount}}",
     "scheduled": "payment scheduled",
-    "paid": "statement paid"
+    "paid": "statement paid",
+    "upcoming_one": "is due in {{count}} day"
   },
   "es": {
     "transaction": "Movimiento",
-    "upcoming": "vence en 3 días",
+    "upcoming": "vence en {{count}} días",
     "today": "vence hoy",
     "overdue": "venció hace 3 días",
     "extra": "(+{{count}} recordatorios)",
@@ -39,6 +41,7 @@
     "due": "vence {{date}}",
     "open": "pendiente {{amount}}",
     "scheduled": "pago programado",
-    "paid": "resumen pagado"
+    "paid": "resumen pagado",
+    "upcoming_one": "vence en {{count}} día"
   }
 }

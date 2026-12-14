@@ -1,3 +1,4 @@
+import { NOTIFICATION_DEFAULTS, NOTIFICATION_TYPES } from '../../lib/notificationPreferences';
 import { createNotificationIntent, runHealthNotificationAction } from '../../lib/notifications/healthActions';
 import { useEffect, useMemo, useRef } from "react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
@@ -29,6 +30,7 @@ export function HealthNotificationSource({
   client,
   now,
   active = true,
+  preferences = NOTIFICATION_DEFAULTS,
 }) {
   const uid = user.id;
   const commands = useRef(new Map());
@@ -71,8 +73,9 @@ export function HealthNotificationSource({
             row.medication?.name || row.appointment?.name || row.exam?.name,
           titleKey: `health.${kind}`,
           at: row.remind_at,
-          statusKey: row.delivered_at
+          statusKey: row.suppressed_at ? 'pushPrefs.suppressed' : row.delivered_at
             ? "health.notification_sent"
+            : preferences?.[NOTIFICATION_TYPES[kind]] === false ? 'pushPrefs.disabled_notice'
             : new Date(row.remind_at).getTime() <= now
               ? "health.notification_due"
               : "health.notification_scheduled",
@@ -104,6 +107,7 @@ export function HealthNotificationSource({
     };
   }, [
     now,
+    preferences,
     uid,
     client,
     query.data,
@@ -123,17 +127,19 @@ export function HealthNotificationSource({
   return null;
 }
 
-export function FinanceNotificationSource({ user, navigate, publish, today, active = true }) {
+export function FinanceNotificationSource({ user, navigate, publish, today, active = true, preferences = NOTIFICATION_DEFAULTS }) {
+  const advanceDays=preferences?.finance_reminder_days ?? 3;
   const query = useQuery({
-    queryKey: ["mf-global-notifications", user.id, today],
-    queryFn: () => loadFinanceNotifications(user.id, today),
+    queryKey: ["mf-global-notifications", user.id, today, advanceDays],
+    queryFn: () => loadFinanceNotifications(user.id, today, advanceDays),
+    enabled: preferences !== null,
     staleTime: 60000,
     gcTime: 0,
     refetchInterval: active ? 60000 : 300000,
     retry: 1,
   });
   const refreshOnOpen = query.refetch;
-  useRefreshOnOpen(active, true, refreshOnOpen);
+  useRefreshOnOpen(active, preferences !== null, refreshOnOpen);
   const feed = useMemo(
     () => ({
       items: (query.data?.reminders || []).map((row) => ({
@@ -147,7 +153,8 @@ export function FinanceNotificationSource({ user, navigate, publish, today, acti
           value: row.kind === "invoice_closed" ? row.total : row.amount,
           currency: row.currency,
         },
-        statusKey: `minhasfinancas.${{ overdue: "rem_overdue", today: "rem_today", upcoming: "rem_upcoming", invoice_closed: "rem_invoice_closed" }[row.kind]}`,
+        statusParams: {count:advanceDays},
+        statusKey: row.kind === "upcoming" ? "pushPrefs.finance_upcoming" : `minhasfinancas.${{ overdue: "rem_overdue", today: "rem_today", upcoming: "rem_upcoming", invoice_closed: "rem_invoice_closed" }[row.kind]}`,
         onOpen: () => {
           if (row.dueISO) writeMonthKey(row.dueISO.slice(0, 7));
           navigate(
@@ -159,12 +166,12 @@ export function FinanceNotificationSource({ user, navigate, publish, today, acti
       })),
       count: query.data?.reminders.length || 0,
       lowerBound: !!query.data?.hasMore,
-      loading: query.isLoading,
+      loading: preferences === null || query.isLoading,
       error: query.isError,
       refresh: query.refetch,
       moreInModule: !!query.data?.hasMore,
     }),
-    [query.data, query.isLoading, query.isError, query.refetch, navigate],
+    [query.data, query.isLoading, query.isError, query.refetch, navigate, preferences, advanceDays],
   );
   usePublishFeed("minhasfinancas", feed, publish);
   return null;

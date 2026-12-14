@@ -1,3 +1,4 @@
+import NotificationPreferences from './NotificationPreferences';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bell, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -97,6 +98,7 @@ export default function PushSettings({ userId }) {
       </div>
       <p>{t('push.device_hint')}</p>
       <p>{t('push.privacy_hint')}</p>
+      <NotificationPreferences key={`preferences-${userId}`} userId={userId} />
       <PushMedicationPrivacy key={userId} userId={userId} />
       {status.state === 'blocked' && <p>{t('push.blocked')}</p>}
       {status.state === 'unconfigured' && <p>{t('push.unconfigured')}</p>}

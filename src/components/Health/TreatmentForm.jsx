@@ -1,3 +1,4 @@
+import { useNotificationDefaults } from '../../lib/notificationDefaults';
 import ActionBar from '../ui/ActionBar';
 import React, { useMemo, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
@@ -24,9 +25,9 @@ import {
   presentationDefaultUnit,
 } from "../../lib/doseUnits";
 import { useSaveTreatment } from "../../hooks/useTreatments";
-import { HealthLinkSelect, HealthModal } from "./HealthUI";
+import { HealthLinkSelect, HealthModal, HealthLoading } from "./HealthUI";
 
-function initialForm(record) {
+function initialForm(record, defaults) {
   const schedule = record?.schedule || {};
   const timezone = schedule.timezone || record?.timezone || deviceTimeZone();
   const now = Date.now();
@@ -49,7 +50,7 @@ function initialForm(record) {
     appointment_id: record?.appointment_id || "",
     timezone,
     reminders_enabled: record?.reminders_enabled ?? true,
-    reminder_offset_minutes: record?.reminder_offset_minutes ?? 0,
+    reminder_offset_minutes: record?.reminder_offset_minutes ?? defaults.default_medication_reminder_minutes,
     mode: schedule.mode || record?.mode || "interval",
     duration_kind: schedule.duration_kind || record?.duration_kind || "finite",
     duration_days: schedule.duration_days || record?.duration_days || 7,
@@ -73,9 +74,15 @@ function initialForm(record) {
   };
 }
 
-export default function TreatmentForm({ userId, record, onClose, onSaved }) {
+export default function TreatmentForm(props) {
+  const {t}=useTranslation();
+  const preferences=useNotificationDefaults(props.userId);
+  if (!preferences.ready && !props.record) return <HealthModal title={t("health.loading")} onClose={props.onClose}><HealthLoading /></HealthModal>;
+  return <TreatmentFormFields {...props} defaults={preferences.data} />;
+}
+function TreatmentFormFields({ userId, record, onClose, onSaved, defaults }) {
   const { t, i18n } = useTranslation();
-  const [form, setForm] = useState(() => initialForm(record));
+  const [form, setForm] = useState(() => initialForm(record, defaults));
   const [markPastDoses, setMarkPastDoses] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [doseDirty, setDoseDirty] = useState(false);

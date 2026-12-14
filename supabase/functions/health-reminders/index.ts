@@ -1,3 +1,4 @@
+import { readPushPreferences, pushCategoryEnabled } from '../_shared/notification-preferences.ts';
 // Private, discreet Web Push. Invoke every minute with Bearer CRON_SECRET.
 // Service role is server-only. Names/doses are loaded only after explicit owner opt-in.
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
@@ -33,6 +34,7 @@ Deno.serve(async (request: Request) => {
     const claimed = await db.rpc("health_claim_reminders");
     if (claimed.error) throw claimed.error;
     let sent = 0;
+    const preferencesByUser = new Map<string, ReturnType<typeof readPushPreferences>>();
     const rows: { id: string; user_id: string }[] = claimed.data || [];
     // Limit parallel network calls and use a timeout per push service.
     for (let offset = 0; offset < rows.length; offset += 5) {
@@ -41,7 +43,7 @@ Deno.serve(async (request: Request) => {
           // Recheck after claiming: a dose may have been recorded or reminder snoozed.
           const { data: reminder, error } = await db
             .from("health_reminders")
-            .select("id,medication_id,scheduled_at,remind_at")
+            .select("id,medication_id,appointment_id,exam_id,scheduled_at,remind_at")
             .eq("id", row.id)
             .eq("user_id", row.user_id)
             .is("dismissed_at", null)
@@ -49,22 +51,24 @@ Deno.serve(async (request: Request) => {
             .lte("remind_at", new Date().toISOString())
             .maybeSingle();
           if (error || !reminder) return;
+          if (!preferencesByUser.has(row.user_id)) preferencesByUser.set(row.user_id,readPushPreferences(db,row.user_id));
+          const preferences=await preferencesByUser.get(row.user_id)!;
+          const category=reminder.medication_id?'medications':reminder.appointment_id?'appointments':'exams';
+          if (!pushCategoryEnabled(preferences,category)) {
+            const at=new Date().toISOString();
+            const suppressed=await db.from('health_reminders').update({delivered_at:at,suppressed_at:at,claimed_until:null})
+              .eq('user_id',row.user_id).eq('id',row.id).eq('remind_at',reminder.remind_at);
+            if(suppressed.error) throw new Error('notification_suppression_unavailable');
+            return;
+          }
           let medication: {
             name: string;
             dose: string;
             timezone: string;
           } | null = null;
           if (reminder.medication_id) {
-            const preference = await db
-              .from("notification_settings")
-              .select("show_medication_details")
-              .eq("user_id", row.user_id)
-              .maybeSingle();
-            // Missing rows, errors and older schemas all fail closed to generic copy.
-            if (
-              !preference.error &&
-              preference.data?.show_medication_details === true
-            ) {
+            // Names remain opt-in even when the category itself is enabled.
+            if (preferences.show_medication_details === true) {
               const owned = await db
                 .from("health_medications")
                 .select("name")
@@ -127,6 +131,7 @@ Deno.serve(async (request: Request) => {
                 if (
                   await sendGlobalPush(db, sub, {
                     type: "health-reminder",
+                    category,
                     ...copy,
                     actions: reminderActions(sub.language, Boolean(reminder.medication_id) && Date.parse(reminder.scheduled_at) <= Date.now()),
                     notificationAction: { ownerId: row.user_id, reminderId: row.id, remindAt: reminder.remind_at },
@@ -147,6 +152,7 @@ Deno.serve(async (request: Request) => {
               .from("health_reminders")
               .update({
                 delivered_at: new Date().toISOString(),
+                suppressed_at: null,
                 claimed_until: null,
               })
               .eq("user_id", row.user_id)

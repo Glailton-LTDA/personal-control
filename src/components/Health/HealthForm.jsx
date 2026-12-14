@@ -1,3 +1,5 @@
+import { notificationOffsetLabel } from '../../lib/notificationPreferences';
+import { useNotificationDefaults } from '../../lib/notificationDefaults';
 import ActionBar from '../ui/ActionBar';
 import React, { useId, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
@@ -11,7 +13,7 @@ import {
 import AddressInput from '../Trips/AddressInput';
 import HealthReportEditor from './HealthReportEditor';
 import { MEDICAL_SPECIALTIES } from '../../lib/medicalSpecialties';
-import { HealthLinkSelect, HealthModal } from './HealthUI';
+import { HealthLinkSelect, HealthModal, HealthLoading } from './HealthUI';
 
 const STATUS = {
   conditions: ['monitoring', 'chronic', 'resolved'],
@@ -20,8 +22,15 @@ const STATUS = {
   exams: ['requested', 'scheduled', 'awaiting', 'completed', 'cancelled'],
   doses: ['taken', 'skipped'],
 };
-export default function HealthForm({
+export default function HealthForm(props) {
+  const {t}=useTranslation();
+  const preferences=useNotificationDefaults(props.userId);
+  if (!preferences.ready && !props.record) return <HealthModal title={t("health.loading")} onClose={props.onClose}><HealthLoading /></HealthModal>;
+  return <HealthFormFields {...props} defaults={preferences.data} />;
+}
+function HealthFormFields({
   userId,
+  defaults,
   kind,
   record,
   initial = {},
@@ -45,7 +54,7 @@ export default function HealthForm({
     times: ['08:00'],
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     reminders_enabled: true,
-    reminder_minutes: [1440, 120],
+    reminder_minutes: [...(kind==='exams'?defaults.default_exam_reminders:defaults.default_appointment_reminders)],
     report: '',
     preparation: '',
     diagnosed_on: '',
@@ -267,11 +276,12 @@ export default function HealthForm({
           {['appointments', 'exams'].includes(kind) && (
             <fieldset className="health-full health-reminder-options">
               <legend>{t('health.reminder_minutes')}</legend>
-              {[0, 120, 1440].map((minutes) => (
+              {[...new Set([0, 120, 1440, ...form.reminder_minutes])].sort((a,b)=>a-b).map((minutes) => (
                 <label className="health-check" key={minutes}>
                   <input
                     type="checkbox"
                     checked={form.reminder_minutes.includes(minutes)}
+                    disabled={form.reminder_minutes.length>=4 && !form.reminder_minutes.includes(minutes)}
                     onChange={(e) =>
                       set(
                         'reminder_minutes',
@@ -281,7 +291,7 @@ export default function HealthForm({
                       )
                     }
                   />
-                  {t(`health.reminder_${minutes}`)}
+                  {notificationOffsetLabel(t,minutes)}
                 </label>
               ))}
             </fieldset>

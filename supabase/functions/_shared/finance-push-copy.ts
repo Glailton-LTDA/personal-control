@@ -24,11 +24,13 @@ export function financeTransactionCopy(
     currency: string;
     accountName: string;
     extra: number;
+    advanceDays?: number;
   },
   language: string,
 ) {
   const copy = resource(language);
-  const when = copy[row.kind as 'upcoming' | 'today' | 'overdue'] || copy.today;
+  const count = row.advanceDays ?? 3;
+  const when = row.kind === 'upcoming' ? fill(count === 1 ? copy.upcoming_one : copy.upcoming, {count}) : copy[row.kind as 'today' | 'overdue'] || copy.today;
   return {
     title: `${row.description || copy.transaction}${row.suffix} ${when}`,
     body: `${money(row.amount, row.currency, language)}${row.accountName ? ` · ${row.accountName}` : ''}${row.extra ? ` ${fill(copy.extra, { count: row.extra })}` : ''}`,

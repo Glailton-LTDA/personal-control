@@ -1,3 +1,4 @@
+import {pushCategoryEnabled} from './notification-preferences.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
 import webpush from 'npm:web-push@3.6.7';
 import {
@@ -38,15 +39,13 @@ Deno.test(
       delivered++;
       return {};
     };
-    const db = client((input) => {
-      const url = new URL(String(input));
-      equal(url.pathname, '/rest/v1/push_subscriptions');
-      equal(url.searchParams.get('enabled'), 'eq.true');
-      equal(url.searchParams.get('user_id'), 'eq.owner');
-      return Promise.resolve(Response.json(null));
+    const db = client((input,init) => {
+      equal(new URL(String(input)).pathname, '/rest/v1/rpc/push_delivery_allowed');
+      equal(JSON.parse(String(init?.body)), {p_subscription_id:'device',p_user_id:'owner',p_endpoint:sub.endpoint,p_category:'medications'});
+      return Promise.resolve(Response.json(false));
     });
     try {
-      equal(await sendGlobalPush(db, sub, { type: 'health-reminder' }), false);
+      equal(await sendGlobalPush(db, sub, { type: 'health-reminder',category:'medications' }), false);
       equal(delivered, 0);
     } finally {
       webpush.sendNotification = send;
@@ -67,11 +66,11 @@ Deno.test(
         method: init?.method || 'GET',
       });
       return Promise.resolve(
-        Response.json(init?.method === 'DELETE' ? null : { id: 'device' }),
+        Response.json(init?.method === 'DELETE' ? null : true),
       );
     });
     try {
-      equal(await sendGlobalPush(db, sub, { type: 'mf-reminder' }), false);
+      equal(await sendGlobalPush(db, sub, { type: 'mf-reminder',category:'finance_transactions' }), false);
       equal(calls[1].method, 'DELETE');
       equal(calls[1].url.pathname, '/rest/v1/push_subscriptions');
       equal(calls[1].url.searchParams.get('user_id'), 'eq.owner');
@@ -137,4 +136,25 @@ Deno.test('financial notifications use the enrolled device language', () => {
   };
   if (!financeInvoiceCopy(invoice, 'en').body.includes('statement paid'))
     throw new Error('untranslated status');
+});
+
+Deno.test('unknown categories and unsafe endpoints cause no database or delivery requests',async()=>{
+ let calls=0;const db=client(()=>{calls++;return Promise.resolve(Response.json(true));});
+ equal(await sendGlobalPush(db,sub,{category:'other'}),false);
+ equal(await sendGlobalPush(db,sub,{}),false);
+ equal(await sendGlobalPush(db,{...sub,endpoint:'https://private.test'},{category:'medications'}),false);
+ equal(calls,0);
+});
+Deno.test('upcoming finance copy uses the configured day count in every language',()=>{
+ const row={description:'Example',suffix:'',kind:'upcoming',amount:10,currency:'BRL',accountName:'',extra:0};
+ equal(financeTransactionCopy({...row,advanceDays:7},'pt').title,'Example vence em 7 dias');
+ equal(financeTransactionCopy({...row,advanceDays:1},'en').title,'Example is due in 1 day');
+ equal(financeTransactionCopy({...row,advanceDays:1},'es').title,'Example vence en 1 día');
+});
+
+Deno.test('category lookup preserves legacy defaults, explicit opt-outs and rejects unknown keys',()=>{
+ equal(pushCategoryEnabled({},'medications'),true);
+ equal(pushCategoryEnabled({push_exams_enabled:false},'exams'),false);
+ equal(pushCategoryEnabled({push_exams_enabled:false},'appointments'),true);
+ equal(pushCategoryEnabled({},'unknown'),false);equal(pushCategoryEnabled({},'__proto__'),false);
 });
