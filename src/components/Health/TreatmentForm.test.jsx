@@ -213,3 +213,18 @@ describe('retrospective dose opt-in', () => {
     expect(screen.queryByRole('checkbox', { name: 'health.mark_past_doses_taken' })).not.toBeInTheDocument();
   });
 });
+it('applies the account medication offset only to a new treatment',async()=>{
+ const {NotificationDefaultsContext}=await import('../../lib/notificationDefaults');
+ const {NOTIFICATION_DEFAULTS}=await import('../../lib/notificationPreferences');
+ const view=render(<NotificationDefaultsContext.Provider value={{userId:'owner',ready:true,data:{...NOTIFICATION_DEFAULTS,default_medication_reminder_minutes:30}}}><TreatmentForm userId="owner" onClose={vi.fn()} onSaved={vi.fn()}/></NotificationDefaultsContext.Provider>,{wrapper});
+ expect(screen.getByLabelText('health.treatment_reminder_offset_minutes')).toHaveValue('30');
+ view.unmount();
+ render(<NotificationDefaultsContext.Provider value={{userId:'owner',ready:true,data:{...NOTIFICATION_DEFAULTS,default_medication_reminder_minutes:30}}}><TreatmentForm userId="owner" record={{id:'med-1',name:'Existing',reminder_offset_minutes:0}} onClose={vi.fn()} onSaved={vi.fn()}/></NotificationDefaultsContext.Provider>,{wrapper});
+ expect(screen.getByLabelText('health.treatment_reminder_offset_minutes')).toHaveValue('0');
+});
+it('waits for account defaults before mounting a new form',async()=>{
+ const {NotificationDefaultsContext}=await import('../../lib/notificationDefaults');const {NOTIFICATION_DEFAULTS}=await import('../../lib/notificationPreferences');
+ const node=ready=><NotificationDefaultsContext.Provider value={{userId:'owner',ready,data:NOTIFICATION_DEFAULTS}}><TreatmentForm userId="owner" onClose={vi.fn()} onSaved={vi.fn()}/></NotificationDefaultsContext.Provider>;
+ const view=render(node(false),{wrapper});expect(screen.queryByLabelText('health.treatment_name')).not.toBeInTheDocument();expect(screen.getByRole('status')).toHaveTextContent('health.loading');
+ view.rerender(node(true));expect(screen.getByLabelText('health.treatment_name')).toBeVisible();
+});

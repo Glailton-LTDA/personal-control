@@ -1,3 +1,4 @@
+import notificationConfig from '../supabase/functions/_shared/notification-preferences.json' with {type:'json'};
 import { test, expect } from '@playwright/test';
 const OWNER = '11111111-1111-4111-8111-111111111111';
 async function openSettings(
@@ -15,6 +16,8 @@ async function openSettings(
     user_metadata: { name: 'Test' },
   };
   let medicationDetails = false;
+  let preferences={...notificationConfig.defaults};
+  const preferenceReads=[],preferenceWrites=[];
   const privacyWrites = [];
   let row = enabled
     ? {
@@ -115,12 +118,17 @@ async function openSettings(
       return route.fulfill({ json: row });
     }
     if (table === 'notification_settings') {
+      if(request.method()==='GET' && url.searchParams.get('select')?.includes('push_medications_enabled')) preferenceReads.push(url);
+      if(request.method()==='POST' && Object.keys(request.postDataJSON()).some(key=>key in notificationConfig.defaults)){
+        preferenceWrites.push(request.postDataJSON());preferences={...preferences,...request.postDataJSON()};
+      }
       if (request.method() === 'POST' && 'show_medication_details' in request.postDataJSON()) {
         privacyWrites.push(request.postDataJSON());
         medicationDetails = request.postDataJSON().show_medication_details;
       }
       return route.fulfill({
         json: {
+          ...preferences,
           show_medication_details: medicationDetails,
           menu_order: ['launchpad', 'health', 'minhasfinancas', 'settings'],
           visible_modules: [
@@ -139,7 +147,7 @@ async function openSettings(
   await page.locator('input[type=password]').fill('test-password');
   await page.getByTestId('login-btn').click();
   await expect(page.getByTestId('global-push-settings')).toBeVisible();
-  return { requests, getRow: () => row, privacyWrites };
+  return { requests, getRow: () => row, privacyWrites,preferenceReads,preferenceWrites,getPreferences:()=>preferences };
 }
 const routeTo = (page, tab) =>
   page.evaluate(
@@ -271,3 +279,24 @@ for (const width of [320, 768, 1440]) {
     await page.getByTestId('global-push-settings').screenshot({ path: `test-results/dose-privacy-${width}.png`, animations: 'disabled' });
   });
 }
+
+for(const width of [320,768,1440]) test(`account notification preferences persist without extra bootstrap reads at ${width}px`,async({page})=>{
+ await page.setViewportSize({width,height:900});
+ const state=await openSettings(page);
+ const section=page.getByTestId('notification-account-preferences');await expect(section).toBeVisible();
+ const medication=section.getByRole('checkbox',{name:'Medicamentos',exact:true});
+ await expect(medication).toBeChecked();expect(state.preferenceReads).toHaveLength(1);
+ expect(state.preferenceReads[0].searchParams.get('select')).toContain('menu_order');
+ await medication.click();await expect(medication).not.toBeChecked();
+ await section.getByText('Antecedências padrão',{exact:true}).click();
+ await section.getByRole('combobox',{name:'Antes de cada dose',exact:true}).selectOption('15');
+ await expect(section.getByRole('combobox',{name:'Antes de cada dose',exact:true})).toHaveValue('15');
+ await section.getByRole('combobox',{name:'Antes do vencimento financeiro',exact:true}).selectOption('7');
+ await expect(section.getByRole('combobox',{name:'Antes do vencimento financeiro',exact:true})).toHaveValue('7');
+ expect(state.preferenceWrites).toHaveLength(3);
+ expect(state.getPreferences()).toMatchObject({push_medications_enabled:false,default_medication_reminder_minutes:15,finance_reminder_days:7,push_exams_enabled:true});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ expect(await section.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);
+ await page.reload();await expect(page.getByTestId('notification-account-preferences').getByRole('checkbox',{name:'Medicamentos',exact:true})).not.toBeChecked();
+ expect(state.preferenceReads).toHaveLength(2);
+});

@@ -88,7 +88,7 @@ export function diffDays(dueISO, todayISO) {
  */
 export function planMFReminders(
   rows,
-  { accountsById = {}, todayISO, limit = 50 } = {}
+  { accountsById = {}, todayISO, limit = 50, advanceDays = 3 } = {}
 ) {
   if (!todayISO || !Array.isArray(rows)) return [];
   const out = [];
@@ -99,8 +99,8 @@ export function planMFReminders(
     if (!dueISO) continue;
     const diff = diffDays(dueISO, todayISO);
     let kind = null;
-    if (diff === MF_REMINDER_WINDOWS.UPCOMING) kind = 'upcoming';
-    else if (diff === MF_REMINDER_WINDOWS.TODAY) kind = 'today';
+    if (diff === MF_REMINDER_WINDOWS.TODAY) kind = 'today';
+    else if (Number(advanceDays) > 0 && diff === Number(advanceDays)) kind = 'upcoming';
     else if (diff === MF_REMINDER_WINDOWS.OVERDUE) kind = 'overdue';
     if (!kind) continue;
     const account = accountsById[tx.account_id] ?? null;

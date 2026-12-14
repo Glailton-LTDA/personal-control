@@ -1,3 +1,4 @@
+import {preferenceFields} from "../_shared/notification-preferences.ts";
 import webpush from "npm:web-push@3.6.7";
 
 // Capture the real handler without starting a listener or contacting production.
@@ -86,6 +87,10 @@ Deno.test(
 );
 
 for (const mode of [
+  "disabled",
+  "disabled-error",
+  "appointment-disabled",
+  "exam-disabled",
   "missing",
   "off",
   "error",
@@ -112,6 +117,7 @@ for (const mode of [
       const payloads: Record<string, unknown>[] = [];
       let medicationReads = 0;
       let preferenceReads = 0;
+      const patches: Record<string,unknown>[]=[];
       webpush.sendNotification = async (_sub: unknown, body: unknown) => {
         payloads.push(JSON.parse(String(body)));
         return {};
@@ -128,18 +134,25 @@ for (const mode of [
           return Promise.resolve(
             Response.json([{ id: "r1", user_id: "owner" }]),
           );
+        if(table === "push_delivery_allowed") return Promise.resolve(Response.json(true));
         equal(url.searchParams.get("user_id"), "eq.owner");
         if (table === "health_reminders") {
-          if (init?.method === "PATCH")
+          if (init?.method === "PATCH") {
+            if(mode==="disabled-error") return Promise.resolve(Response.json({message:"failed"},{status:400}));
+            patches.push(JSON.parse(String(init.body)));
+            equal(url.searchParams.get("remind_at"),"eq.2026-11-23T18:00:00Z");
             return Promise.resolve(Response.json(null));
+          }
           equal(
             url.searchParams.get("select"),
-            "id,medication_id,scheduled_at,remind_at",
+            "id,medication_id,appointment_id,exam_id,scheduled_at,remind_at",
           );
           return Promise.resolve(
             Response.json({
               id: "r1",
-              medication_id: mode === "appointment" ? null : "m1",
+              medication_id: (mode.startsWith("appointment")||mode.startsWith("exam")) ? null : "m1",
+              appointment_id: mode.startsWith("appointment") ? "a1" : null,
+              exam_id: mode.startsWith("exam") ? "e1" : null,
               scheduled_at: "2026-11-23T18:00:00Z",
               remind_at: "2026-11-23T18:00:00Z",
             }),
@@ -147,7 +160,7 @@ for (const mode of [
         }
         if (table === "notification_settings") {
           preferenceReads++;
-          equal(url.searchParams.get("select"), "show_medication_details");
+          equal(url.searchParams.get("select"), preferenceReads === 1 ? preferenceFields : "show_medication_details");
           if (mode === "error")
             return Promise.resolve(
               Response.json({ message: "schema missing" }, { status: 400 }),
@@ -157,6 +170,9 @@ for (const mode of [
               mode === "missing"
                 ? null
                 : {
+                    push_medications_enabled: !mode.startsWith("disabled"),
+                    push_appointments_enabled: mode!=="appointment-disabled",
+                    push_exams_enabled: mode!=="exam-disabled",
                     show_medication_details:
                       [
                         "on",
@@ -244,7 +260,13 @@ for (const mode of [
             headers: { Authorization: "Bearer ephemeral-test-secret" },
           }),
         );
+        if(mode==='error'||mode==='disabled-error'){equal(response.status,500);equal(payloads.length,0);return;}
         equal(response.status, 200);
+        if(mode==='disabled'||mode.endsWith('-disabled')){
+          equal(payloads.length,0);equal(medicationReads,0);equal(preferenceReads,1);
+          equal(patches.length,1);equal(patches[0].suppressed_at,patches[0].delivered_at);
+          equal(patches[0].claimed_until,null);return;
+        }
         equal(payloads.length, 1);
         equal(payloads[0].notificationAction, { ownerId: "owner", reminderId: "r1", remindAt: "2026-11-23T18:00:00Z" });
         equal((payloads[0].actions as {action:string}[]).map(action => action.action), mode === "appointment" ? ["snooze"] : ["take", "snooze"]);

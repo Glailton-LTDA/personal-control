@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import notificationConfig from '../supabase/functions/_shared/notification-preferences.json' with {type:'json'};
 
 /**
  * Fase 9 — E2E do módulo Minhas Finanças.
@@ -294,6 +295,20 @@ test.describe('Minhas Finanças — E2E (Fase 9)', () => {
         headers: CORS,
         body: JSON.stringify(authUser),
       });
+    });
+
+    // Account settings belong to this isolated fixture too. An unhandled
+    // connection-refused request is retried by the SDK in CI and can leave
+    // the notification feed waiting for its defaults after login.
+    let accountSettings = { user_id: authUser.id, ...notificationConfig.defaults,
+      show_medication_details: false, menu_order: null, visible_modules: null };
+    await page.route('**/rest/v1/notification_settings*', async (route, request) => {
+      if (request.method() === 'OPTIONS')
+        return route.fulfill({ status: 204, headers: CORS });
+      if (request.method() === 'POST')
+        accountSettings = { ...accountSettings, ...request.postDataJSON() };
+      return route.fulfill({ status: 200, contentType: 'application/json',
+        headers: CORS, body: JSON.stringify(accountSettings) });
     });
 
     // Store em memória por tabela mf_* (seed + inserções).
@@ -1618,9 +1633,8 @@ test.describe('Minhas Finanças — E2E (Fase 9)', () => {
   });
 
   test('sino: fatura que fecha hoje aparece e leva aos Cartões', async ({ page }) => {
-    const now = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const todayISO = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const todayISO = '2026-12-14';
+    await page.clock.setSystemTime(new Date(`${todayISO}T12:00:00Z`));
     page.mfStore.mf_accounts.push({
       id: 'acc-card-alert',
       user_id: 'user-e2e',
@@ -1628,7 +1642,7 @@ test.describe('Minhas Finanças — E2E (Fase 9)', () => {
       account_type: 'CARTAO',
       currency: 'BRL',
       initial_balance: 0,
-      closing_day: now.getDate(),
+      closing_day: 14,
       due_day: 7,
       sort_order: 2,
       is_active: true,

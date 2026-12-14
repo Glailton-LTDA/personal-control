@@ -11,6 +11,7 @@ export default function NotificationCenter({
   navigate,
   showValues = true,
   modules,
+  preferences,
   sources = notificationSources,
 }) {
   const { t, i18n } = useTranslation();
@@ -86,6 +87,7 @@ export default function NotificationCenter({
         React.createElement(Source, {
           key: id,
           user,
+          preferences,
           active: open,
           client,
           navigate,
@@ -208,7 +210,7 @@ export default function NotificationCenter({
                             {item.title || t(item.titleKey, item.titleParams)}
                           </strong>
                           <span className="notification-center-status">
-                            {t(item.statusKey)}
+                            {t(item.statusKey, item.statusParams)}
                           </span>
                           <time dateTime={item.at}>
                             {new Intl.DateTimeFormat(i18n.language, {

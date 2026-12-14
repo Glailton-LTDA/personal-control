@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.15.0] - 2026-12-14
+
+### Melhorias
+- PC-010: preferências globais de push por tipo de aviso, salvas na conta, mantendo a ativação por aparelho.
+- Antecedências padrão para novos tratamentos, consultas e exames, sem alterar os lembretes existentes; antecedência configurável para os próximos vencimentos financeiros.
+- Central preserva avisos com push desativado e distingue lembretes suprimidos de notificações enviadas.
+- Preferências reutilizam a consulta inicial dos Ajustes, sem nova consulta periódica; consentimento do aparelho e tipo revalidados juntos antes de cada envio.
+
+### Testes
+- Cenários financeiros isolam as preferências de notificações e fixam a data do fechamento de fatura, evitando dependência de banco local e do relógio do CI.
+
+### Banco de dados
+- Migration canônica adiciona preferências na tabela compartilhada, valida limites e permite a checagem de envio somente pela função autenticada do servidor. Publicar a migration antes das duas funções de lembretes e do frontend.
+
 ## [2.14.0] - 2026-12-13
 
 ### Melhorias

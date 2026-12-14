@@ -1,3 +1,4 @@
+import preferenceConfig from './notification-preferences.json' with {type:'json'};
 import webpush from 'npm:web-push@3.6.7';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 
@@ -75,17 +76,15 @@ export async function sendGlobalPush(
   subscription: PushSubscriptionRow,
   payload: Record<string, unknown>,
 ): Promise<boolean> {
-  // Recheck consent immediately before sending, including long-running finance jobs.
-  const { data, error } = await db
-    .from('push_subscriptions')
-    .select('id')
-    .eq('user_id', subscription.user_id)
-    .eq('id', subscription.id)
-    .eq('endpoint', subscription.endpoint)
-    .eq('enabled', true)
-    .maybeSingle();
-  if (error || !data || !trustedPushEndpoint(subscription.endpoint))
-    return false;
+  // Recheck device consent AND account category in the same bounded lookup.
+  // The RPC is invoker-only and executable solely by service_role.
+  const category=payload.category;
+  if (typeof category !== 'string' || !Object.hasOwn(preferenceConfig.categories,category) || !trustedPushEndpoint(subscription.endpoint)) return false;
+  const {data,error}=await db.rpc('push_delivery_allowed',{
+    p_subscription_id:subscription.id,p_user_id:subscription.user_id,
+    p_endpoint:subscription.endpoint,p_category:category,
+  });
+  if(error || data !== true) return false;
   try {
     await webpush.sendNotification(
       {
