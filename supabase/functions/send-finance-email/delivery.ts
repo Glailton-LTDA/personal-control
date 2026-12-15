@@ -22,14 +22,17 @@ export function createEmailDependencies(
 ) {
   return {
     diagnose: async (authorization: string) => {
-      const key = env('SUPABASE_SERVICE_ROLE_KEY');
-      if (!key || !authorization) return null;
-      const digest = (value: string) => crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
-      const [actual,expected] = await Promise.all([digest(authorization),digest(`Bearer ${key}`)]);
-      const a = new Uint8Array(actual), b = new Uint8Array(expected);
-      let different = 0;
-      for (let i=0;i<a.length;i++) different |= a[i]^b[i];
-      if (different) return null;
+      // The Management API verifies both the token and access to this project's
+      // secret metadata. Never trust caller-provided JWT roles or user metadata.
+      if (!/^Bearer sbp_[A-Za-z0-9_-]{20,200}$/.test(authorization)) return null;
+      const project = new URL(env('SUPABASE_URL') || '').hostname.match(/^([a-z]{20})\.supabase\.co$/)?.[1];
+      if (!project) return null;
+      const access = await fetcher(`https://api.supabase.com/v1/projects/${project}/secrets`, {
+        method:'GET',headers:{Authorization:authorization},redirect:'error',signal:AbortSignal.timeout(10000),
+      });
+      await access.body?.cancel();
+      if (access.status===401 || access.status===403) return null;
+      if (!access.ok) throw new Error('administrative_authorization_unavailable');
       return probeEmailProvider(env('GOOGLE_SCRIPT_URL'),env('GOOGLE_SCRIPT_SECRET'),fetcher);
     },
     authenticate: async (authorization: string) => {

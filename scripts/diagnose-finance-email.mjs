@@ -4,16 +4,8 @@ import { pathToFileURL } from 'node:url';
 export async function diagnoseFinanceEmail({ token, projectRef, fetcher = fetch }) {
   if (!token || !/^[a-z]{20}$/.test(projectRef || '')) return {code:'diagnostic_configuration_missing'};
   try {
-    const keys = await fetcher(`https://api.supabase.com/v1/projects/${projectRef}/api-keys?reveal=true`,{
-      method:'GET',headers:{Authorization:`Bearer ${token}`},redirect:'error',signal:AbortSignal.timeout(15000),
-    });
-    if (!keys.ok) return {code:'management_unavailable',http_status:keys.status};
-    const values=await keys.json();
-    if(!Array.isArray(values)) return {code:'management_response_invalid'};
-    const key=values.find(row=>row?.name==='service_role')?.api_key;
-    if(typeof key!=='string'||!key) return {code:'management_admin_key_missing'};
     const response=await fetcher(`https://${projectRef}.supabase.co/functions/v1/send-finance-email?diagnostic=provider`,{
-      method:'GET',headers:{Authorization:`Bearer ${key}`,apikey:key},redirect:'error',signal:AbortSignal.timeout(45000),
+      method:'GET',headers:{Authorization:`Bearer ${token}`},redirect:'error',signal:AbortSignal.timeout(60000),
     });
     if(!response.ok) return {code:'diagnostic_endpoint_unavailable',http_status:response.status};
     const report=await response.json();

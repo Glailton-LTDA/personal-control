@@ -24,22 +24,26 @@ beforeEach(() => {
       GOOGLE_SCRIPT_SECRET: "synthetic-provider-secret",
     })[name];
 });
-it('requires the exact administrative server credential before any provider probe',async()=>{
- const configured=name=>name==='SUPABASE_SERVICE_ROLE_KEY'?'synthetic-server-key':env(name);
- const deps=createEmailDependencies(client,configured,fetcher);
- for(const auth of ['', 'Bearer synthetic-user','Bearer synthetic-server-key-extra']) expect(await deps.diagnose(auth)).toBeNull();
+const adminToken='Bearer sbp_'+ 'a'.repeat(40);
+const adminEnv=name=>name==='SUPABASE_URL'?'https://xfcehxyhhmuscodilfha.supabase.co':env(name);
+it('requires an administrative token verified for the configured project before any provider probe',async()=>{
+ const deps=createEmailDependencies(client,adminEnv,fetcher);
+ for(const auth of ['', 'Bearer synthetic-user','Bearer synthetic-server-key']) expect(await deps.diagnose(auth)).toBeNull();
  expect(fetcher).not.toHaveBeenCalled();expect(client).not.toHaveBeenCalled();
- expect(await createEmailDependencies(client,env,fetcher).diagnose('Bearer synthetic-server-key')).toBeNull();
- expect(await deps.diagnose('Bearer synthetic-server-key')).toMatchObject({code:'provider_url_unexpected'});
- expect(fetcher).not.toHaveBeenCalled();
+ fetcher.mockResolvedValueOnce(new Response(null,{status:403}));expect(await deps.diagnose(adminToken)).toBeNull();
+ expect(fetcher).toHaveBeenCalledOnce();
+ fetcher.mockResolvedValueOnce(new Response(null,{status:200}));expect(await deps.diagnose(adminToken)).toMatchObject({code:'provider_url_unexpected'});
+ expect(fetcher.mock.calls.at(-1)).toEqual(['https://api.supabase.com/v1/projects/xfcehxyhhmuscodilfha/secrets',expect.objectContaining({method:'GET',headers:{Authorization:adminToken},redirect:'error'})]);
+ expect(await createEmailDependencies(client,env,fetcher).diagnose(adminToken)).toBeNull();
+ fetcher.mockResolvedValueOnce(new Response(null,{status:503}));await expect(deps.diagnose(adminToken)).rejects.toThrow('administrative_authorization_unavailable');
 });
-it('allows an administrative read-only probe without calling authentication, sending or logging an email',async()=>{
- const configured=name=>name==='SUPABASE_SERVICE_ROLE_KEY'?'synthetic-server-key':name==='GOOGLE_SCRIPT_URL'?'https://script.google.com/macros/s/synthetic/exec':env(name);
- fetcher.mockResolvedValueOnce(new Response('Script function not found: doGet',{status:404}));
- const result=await createEmailDependencies(client,configured,fetcher).diagnose('Bearer synthetic-server-key');
+it('allows an administrative read-only probe without sending or logging an email',async()=>{
+ const configured=name=>name==='GOOGLE_SCRIPT_URL'?'https://script.google.com/macros/s/synthetic/exec':adminEnv(name);
+ fetcher.mockResolvedValueOnce(new Response(null,{status:200})).mockResolvedValueOnce(new Response('Script function not found: doGet',{status:404}));
+ const result=await createEmailDependencies(client,configured,fetcher).diagnose(adminToken);
  expect(result).toMatchObject({code:'provider_reachable_without_get_handler',http_status:404});
  expect(fetcher).toHaveBeenCalledWith('https://script.google.com/macros/s/synthetic/exec',expect.objectContaining({method:'GET',credentials:'omit'}));
- expect(fetcher.mock.calls[0][1]).not.toHaveProperty('body');expect(fetcher.mock.calls[0][1]).not.toHaveProperty('headers');expect(client).not.toHaveBeenCalled();expect(insert).not.toHaveBeenCalled();
+ expect(fetcher.mock.calls[1][1]).not.toHaveProperty('body');expect(fetcher.mock.calls[1][1]).not.toHaveProperty('headers');expect(client).not.toHaveBeenCalled();expect(insert).not.toHaveBeenCalled();
 });
 it('keeps provider failure diagnostics free of payloads, recipients and credentials',async()=>{
  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
