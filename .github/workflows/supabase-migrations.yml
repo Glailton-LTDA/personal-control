@@ -9,6 +9,12 @@ on:
       - 'supabase/functions/**'
       - '.github/workflows/supabase-migrations.yml'
   workflow_dispatch:
+    inputs:
+      diagnose_email:
+        description: 'Read-only email configuration/access probe; never sends email or deploys'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,7 +26,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  diagnose-email:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.diagnose_email }}
+    name: Diagnose email provider (no send)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: Production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Check configured provider without sending
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: xfcehxyhhmuscodilfha
+        run: node scripts/diagnose-finance-email.mjs
+
   push:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.diagnose_email }}
     name: Push migrations to production
     runs-on: ubuntu-latest
     timeout-minutes: 15

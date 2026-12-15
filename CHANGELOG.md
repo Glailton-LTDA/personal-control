@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.15.1] - 2026-12-15
+
+### Manutenção
+- Diagnóstico administrativo da configuração e do acesso ao provedor de e-mail, por execução manual no workflow protegido de produção. Usa apenas leitura e não envia e-mails, altera dados ou publica funções.
+- O relatório contém somente códigos técnicos, presença de configuração e status HTTP; não expõe URLs, segredos, destinatários ou respostas externas.
+
+
 ## [2.15.0] - 2026-12-14
 
 ### Melhorias
