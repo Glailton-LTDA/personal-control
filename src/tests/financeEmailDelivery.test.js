@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, it, expect, vi } from "vitest";
+import { createHash } from 'node:crypto';
 import { createEmailDependencies } from "../../supabase/functions/send-finance-email/delivery.ts";
 let client, fetcher, insert, env;
 const payload = {
@@ -42,8 +43,16 @@ it('allows an administrative read-only probe without sending or logging an email
  fetcher.mockResolvedValueOnce(new Response(null,{status:200})).mockResolvedValueOnce(new Response('Script function not found: doGet',{status:404}));
  const result=await createEmailDependencies(client,configured,fetcher).diagnose(adminToken);
  expect(result).toMatchObject({code:'provider_reachable_without_get_handler',http_status:404});
+ expect(result.provider_url_sha256).toBe(createHash('sha256').update('https://script.google.com/macros/s/synthetic/exec').digest('hex'));
+ expect(JSON.stringify(result)).not.toContain('https://');
  expect(fetcher).toHaveBeenCalledWith('https://script.google.com/macros/s/synthetic/exec',expect.objectContaining({method:'GET',credentials:'omit'}));
  expect(fetcher.mock.calls[1][1]).not.toHaveProperty('body');expect(fetcher.mock.calls[1][1]).not.toHaveProperty('headers');expect(client).not.toHaveBeenCalled();expect(insert).not.toHaveBeenCalled();
+});
+it('omits the URL fingerprint when the provider is not configured',async()=>{
+ fetcher.mockResolvedValueOnce(new Response(null,{status:200}));
+ const configured=name=>name==='GOOGLE_SCRIPT_URL'?undefined:adminEnv(name);
+ expect(await createEmailDependencies(client,configured,fetcher).diagnose(adminToken)).toEqual({url_configured:false,shared_secret_configured:true,code:'provider_url_missing'});
+ expect(fetcher).toHaveBeenCalledOnce();
 });
 it('keeps provider failure diagnostics free of payloads, recipients and credentials',async()=>{
  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});

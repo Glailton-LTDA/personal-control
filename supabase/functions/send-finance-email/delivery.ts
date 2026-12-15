@@ -33,7 +33,12 @@ export function createEmailDependencies(
       await access.body?.cancel();
       if (access.status===401 || access.status===403) return null;
       if (!access.ok) throw new Error('administrative_authorization_unavailable');
-      return probeEmailProvider(env('GOOGLE_SCRIPT_URL'),env('GOOGLE_SCRIPT_SECRET'),fetcher);
+      const endpoint = env('GOOGLE_SCRIPT_URL');
+      const report = await probeEmailProvider(endpoint,env('GOOGLE_SCRIPT_SECRET'),fetcher);
+      // Administrative comparison only; never expose the configured URL.
+      if (!endpoint) return report;
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+      return { ...report, provider_url_sha256: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('') };
     },
     authenticate: async (authorization: string) => {
       const client = createClient(

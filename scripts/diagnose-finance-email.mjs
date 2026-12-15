@@ -11,6 +11,7 @@ export async function diagnoseFinanceEmail({ token, projectRef, fetcher = fetch 
     const report=await response.json();
     if(!report||typeof report.code!=='string'||!/^(provider_[a-z_]{1,50}|google_signin_required)$/.test(report.code)) return {code:'diagnostic_response_invalid'};
     return {code:report.code,url_configured:report.url_configured===true,shared_secret_configured:report.shared_secret_configured===true,
+      ...(typeof report.provider_url_sha256==='string'&&/^[a-f0-9]{64}$/.test(report.provider_url_sha256)?{provider_url_sha256:report.provider_url_sha256}:{}),
       ...(Number.isInteger(report.http_status)&&report.http_status>=100&&report.http_status<=599?{http_status:report.http_status}:{}),
       ...(Number.isInteger(report.redirects)&&report.redirects>=0&&report.redirects<=3?{redirects:report.redirects}:{}),
     };

@@ -14,7 +14,7 @@ O job utiliza o ambiente protegido `Production` e o token já existente. O token
 
 Chamadas anônimas e sessões comuns não podem executar o diagnóstico; GET sem esse modo continua indisponível. As rotas normais de envio continuam exigindo `auth.getUser` e não permitem envio administrativo sem usuário. A resposta administrativa usa `Cache-Control: no-store`.
 
-O relatório contém somente códigos técnicos, presença de URL/segredo e status HTTP. Não contém valores de segredos, URL/deployment ID, corpo da resposta, dados financeiros ou e-mails. Redirecionamentos para autenticação são identificados sem abrir o login; destinos externos e portas não previstas são bloqueados. Há limite de tempo, redirecionamentos e corpo lido.
+O relatório contém códigos técnicos, presença de URL/segredo, status HTTP e uma impressão digital SHA-256 da URL configurada, disponível somente após autenticação administrativa. A impressão digital permite comparar a URL de uma implantação informada pelo proprietário sem revelar o endereço configurado; nunca inclui hash do segredo compartilhado ou do token. Não contém valores de segredos, URL/deployment ID, corpo da resposta, dados financeiros ou e-mails. Redirecionamentos para autenticação são identificados sem abrir o login; destinos externos e portas não previstas são bloqueados. Há limite de tempo, redirecionamentos e corpo lido.
 
 | Código | Interpretação |
 | --- | --- |

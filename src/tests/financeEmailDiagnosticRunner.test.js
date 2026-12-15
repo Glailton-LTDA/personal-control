@@ -12,6 +12,12 @@ it('only authenticates to the fixed project diagnostic GET, without sending',asy
  expect(fetcher.mock.calls[0][1]).not.toHaveProperty('body');
 });
 it('does not connect without a token or with an invalid project',async()=>{expect((await diagnoseFinanceEmail({projectRef:'invalid',fetcher})).code).toBe('diagnostic_configuration_missing');expect(fetcher).not.toHaveBeenCalled();});
+it('only emits a validated administrative URL fingerprint, never a raw URL',async()=>{
+ for(const fingerprint of ['a'.repeat(64),'https://private.example.test','z'.repeat(64),null]){
+  fetcher=vi.fn().mockResolvedValueOnce(Response.json({...report,provider_url_sha256:fingerprint}));
+  expect(await run()).toEqual(fingerprint==='a'.repeat(64)?{...report,provider_url_sha256:fingerprint}:report);
+ }
+});
 it('does not reveal failures, malformed reports or extra values',async()=>{
  fetcher=vi.fn().mockRejectedValue(new Error('private'));expect(await run()).toEqual({code:'diagnostic_unavailable'});
  fetcher=vi.fn().mockResolvedValueOnce(new Response('private',{status:401}));expect(await run()).toEqual({code:'diagnostic_endpoint_unavailable',http_status:401});
