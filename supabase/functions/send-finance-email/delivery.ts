@@ -1,4 +1,5 @@
 import type { EmailPayload } from "./handler.ts";
+import { probeEmailProvider } from './probe.ts';
 type ClientOptions = {
   global: { headers: { Authorization: string } };
   auth: { persistSession: boolean; autoRefreshToken: boolean };
@@ -20,6 +21,17 @@ export function createEmailDependencies(
   fetcher: typeof fetch = fetch,
 ) {
   return {
+    diagnose: async (authorization: string) => {
+      const key = env('SUPABASE_SERVICE_ROLE_KEY');
+      if (!key || !authorization) return null;
+      const digest = (value: string) => crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
+      const [actual,expected] = await Promise.all([digest(authorization),digest(`Bearer ${key}`)]);
+      const a = new Uint8Array(actual), b = new Uint8Array(expected);
+      let different = 0;
+      for (let i=0;i<a.length;i++) different |= a[i]^b[i];
+      if (different) return null;
+      return probeEmailProvider(env('GOOGLE_SCRIPT_URL'),env('GOOGLE_SCRIPT_SECRET'),fetcher);
+    },
     authenticate: async (authorization: string) => {
       const client = createClient(
         env("SUPABASE_URL") || "",
@@ -48,7 +60,10 @@ export function createEmailDependencies(
         }),
         signal: AbortSignal.timeout(15000),
       });
-      if (!response.ok) return false;
+      if (!response.ok) {
+        console.warn(JSON.stringify({event:'finance_email_delivery_failed',code:'provider_http_error',http_status:response.status}));
+        return false;
+      }
       const text = await response.text();
       let sent = true;
       try {
@@ -56,6 +71,7 @@ export function createEmailDependencies(
       } catch {
         sent = !text.includes('\"status\":\"error\"');
       }
+      if (!sent) console.warn(JSON.stringify({event:'finance_email_delivery_failed',code:'provider_rejected'}));
       try {
         const client = createClient(
           env("SUPABASE_URL") || "",

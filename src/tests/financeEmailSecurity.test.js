@@ -19,6 +19,15 @@ const request = (payload = body, auth = "Bearer synthetic") =>
     headers: auth ? { Authorization: auth } : {},
     body: typeof payload === "string" ? payload : JSON.stringify(payload),
   });
+it('keeps administrative diagnostics separate from user delivery and disables response caching',async()=>{
+ const diagnose=vi.fn().mockResolvedValue(null),authenticate=vi.fn(),deliver=vi.fn();
+ const handler=createEmailHandler({diagnose,authenticate,deliver});
+ const get=()=>new Request('https://example.test?diagnostic=provider',{headers:{Authorization:'Bearer synthetic'}});
+ expect((await handler(get())).status).toBe(401);expect(authenticate).not.toHaveBeenCalled();expect(deliver).not.toHaveBeenCalled();
+ diagnose.mockResolvedValueOnce({code:'provider_permission_required',http_status:403});
+ const response=await handler(get());expect(response.status).toBe(200);expect(response.headers.get('Cache-Control')).toBe('no-store');expect(await response.json()).toEqual({code:'provider_permission_required',http_status:403});
+ diagnose.mockRejectedValueOnce(new Error('private'));expect(await (await handler(get())).json()).toEqual({error:'service_unavailable'});
+});
 it("rejects absent or invalid identity without invoking the email provider", async () => {
   const authenticate = vi.fn().mockResolvedValue(null),
     deliver = vi.fn();

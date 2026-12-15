@@ -10,7 +10,9 @@ O workflow `Apply Supabase production migrations` oferece o input manual `diagno
 gh workflow run supabase-migrations.yml --ref <branch-revisada> --field diagnose_email=true
 ```
 
-O job utiliza o ambiente protegido `Production` e o token já existente. O script lê a configuração pela API de gerenciamento em memória e faz apenas GET ao endpoint Google publicado. Não envia o segredo compartilhado, token, destinatários ou conteúdo ao provedor. Não faz POST ao provedor, não invoca o endpoint de envio e não altera configurações, banco ou funções.
+O job utiliza o ambiente protegido `Production` e o token já existente. A API de listagem de segredos devolve impressões digitais, não os valores originais. Por isso, o script obtém a credencial administrativa legada pela API de gerenciamento com `reveal=true`, mantém o valor apenas na memória do runner e faz GET ao endpoint fixo do próprio projeto `send-finance-email?diagnostic=provider`. A função compara a credencial recebida com a credencial administrativa do servidor antes de ler configurações ou fazer GET ao Google. O segredo compartilhado, token, destinatários e conteúdo não são enviados ao provedor. Não faz POST ao provedor, não invoca o endpoint de envio e não altera configurações, banco ou funções.
+
+Chamadas anônimas e sessões comuns não podem executar o diagnóstico; GET sem esse modo continua indisponível. As rotas normais de envio continuam exigindo `auth.getUser` e não permitem envio administrativo sem usuário. A resposta administrativa usa `Cache-Control: no-store`.
 
 O relatório contém somente códigos técnicos, presença de URL/segredo e status HTTP. Não contém valores de segredos, URL/deployment ID, corpo da resposta, dados financeiros ou e-mails. Redirecionamentos para autenticação são identificados sem abrir o login; destinos externos e portas não previstas são bloqueados. Há limite de tempo, redirecionamentos e corpo lido.
 
