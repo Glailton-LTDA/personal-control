@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.16.0] - 2026-12-17
+
+- Meus Carros: plano individual por data/km, revisões com vários serviços, avulsos com recorrência opcional e comentários por item.
+- Histórico anterior preservado, edição com controle de concorrência, manuais e comprovantes em Storage privada.
+- Lembretes no sino global e na categoria de push dos Ajustes, reutilizando o worker e o cadastro de dispositivos existentes.
+- Resumo agregado no servidor, históricos paginados e correção da previsão para usar a data real do serviço.
+- Migração canônica `20261217022507_car_maintenance_plan.sql`; aplicar antes do frontend/workers.
+
+
 ## [2.15.1] - 2026-12-15
 
 ### Manutenção

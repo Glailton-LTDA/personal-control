@@ -1,0 +1,302 @@
+import { supabase } from "./supabase";
+import { offlineIdentity } from "./offline/owner";
+import {
+  carPlanPayload,
+  carServicePayload,
+  carManualUrl,
+} from "./carMaintenance";
+export const CAR_DOCUMENT_FIELDS =
+  "id,car_id,service_id,kind,file_name,content_type,size_bytes,storage_path,ready,created_at";
+export const CAR_SERVICE_FIELDS =
+  "id,car_id,service_date,description,km_at_service,amount,notes,entry_kind,workshop,service_items,created_at,updated_at";
+const bucket = "car-documents";
+const auth = async (id) => {
+  if (!id || (await offlineIdentity()) !== id)
+    throw new Error("carCare.auth_required");
+};
+const checked = ({ data, error }) => {
+  if (error)
+    throw new Error(
+      error.message === "request_conflict"
+        ? "carCare.conflict"
+        : error.message === "car_plan_limit"
+          ? "carCare.plan_limit"
+          : "carCare.error",
+    );
+  return data;
+};
+export async function loadCarOverview(userId, carId) {
+  await auth(userId);
+  if (!carId) throw new Error("carCare.error");
+  return checked(
+    await supabase.rpc("car_maintenance_overview", { p_car_id: carId }),
+  );
+}
+export async function saveCarPlan(userId, carId, items) {
+  await auth(userId);
+  const rows = carPlanPayload(
+    items.map((item) => ({ ...item, car_id: carId })),
+  );
+  checked(
+    await supabase
+      .from("car_plan_items")
+      .upsert(rows, { onConflict: "id" })
+      .select("id"),
+  );
+}
+export async function recordCarService(userId, carId, requestId, form, items) {
+  await auth(userId);
+  const payload = carServicePayload(form, items);
+  return checked(
+    await supabase.rpc("car_record_service", {
+      p_car_id: carId,
+      p_request_id: requestId,
+      p_payload: payload,
+    }),
+  );
+}
+export async function listCarServices(userId, carId, page = 0) {
+  await auth(userId);
+  const rows =
+    checked(
+      await supabase
+        .from("car_services")
+        .select(CAR_SERVICE_FIELDS)
+        .eq("car_id", carId)
+        .order("service_date", { ascending: false })
+        .order("id", { ascending: false })
+        .range(page * 20, page * 20 + 20),
+    ) || [];
+  return { rows: rows.slice(0, 20), hasMore: rows.length > 20 };
+}
+export async function listCarDocuments(
+  userId,
+  carId,
+  serviceId = null,
+  page = 0,
+) {
+  await auth(userId);
+  let q = supabase
+    .from("car_documents")
+    .select(CAR_DOCUMENT_FIELDS)
+    .eq("car_id", carId)
+    .eq("ready", true);
+  q = serviceId ? q.eq("service_id", serviceId) : q.eq("kind", "manual");
+  const rows =
+    checked(
+      await q
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(page * 20, page * 20 + 20),
+    ) || [];
+  return { rows: rows.slice(0, 20), hasMore: rows.length > 20 };
+}
+export async function saveCarManualLink(userId, carId, fields) {
+  await auth(userId);
+  const manual_url = carManualUrl(fields.manual_url);
+  const values = {
+    manual_url,
+    manufacturer: (fields.manufacturer || "").trim().slice(0, 80) || null,
+    model: (fields.model || "").trim().slice(0, 120) || null,
+    engine: (fields.engine || "").trim().slice(0, 80) || null,
+    model_year: fields.model_year ? Number(fields.model_year) : null,
+  };
+  if (
+    values.model_year &&
+    (!Number.isInteger(values.model_year) ||
+      values.model_year < 1900 ||
+      values.model_year > 2200)
+  )
+    throw new Error("carCare.invalid_number");
+  const rows = checked(
+    await supabase
+      .from("cars")
+      .update(values)
+      .eq("id", carId)
+      .eq("user_id", userId)
+      .select("id"),
+  );
+  if (!rows?.length) throw new Error("carCare.error");
+}
+export async function validateCarFile(file, kind = "receipt") {
+  if (!file || file.size > 10485760) throw new Error("carCare.file_large");
+  const extensions = {
+    "application/pdf": "pdf",
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+  };
+  if (
+    !file.size ||
+    !extensions[file.type] ||
+    (kind === "manual" && file.type !== "application/pdf")
+  )
+    throw new Error("carCare.file_invalid");
+  const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const signature =
+    file.type === "application/pdf"
+      ? b[0] === 37 && b[1] === 80 && b[2] === 68 && b[3] === 70
+      : file.type === "image/jpeg"
+        ? b[0] === 255 && b[1] === 216 && b[2] === 255
+        : file.type === "image/png"
+          ? b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71
+          : b[0] === 82 &&
+            b[1] === 73 &&
+            b[2] === 70 &&
+            b[3] === 70 &&
+            b[8] === 87 &&
+            b[9] === 69 &&
+            b[10] === 66 &&
+            b[11] === 80;
+  if (!signature) throw new Error("carCare.file_invalid");
+  return extensions[file.type];
+}
+export async function uploadCarDocument(
+  userId,
+  carId,
+  file,
+  { kind = "receipt", serviceId = null } = {},
+) {
+  await auth(userId);
+  const ext = await validateCarFile(file, kind);
+  await auth(userId);
+  const id = crypto.randomUUID();
+  const path = `${carId}/${id}.${ext}`;
+  checked(
+    await supabase.from("car_documents").insert({
+      id,
+      car_id: carId,
+      service_id: serviceId,
+      kind,
+      file_name: file.name.slice(0, 200),
+      content_type: file.type,
+      size_bytes: file.size,
+      storage_path: path,
+    }),
+  );
+  try {
+    await auth(userId);
+    checked(
+      await supabase.storage
+        .from(bucket)
+        .upload(path, file, { contentType: file.type, upsert: false }),
+    );
+    await auth(userId);
+    checked(
+      await supabase
+        .from("car_documents")
+        .update({ ready: true })
+        .eq("id", id)
+        .eq("car_id", carId)
+        .select("id")
+        .single(),
+    );
+  } catch {
+    await auth(userId);
+    // Metadata remains authorized until cleanup finishes; no orphan public file.
+    const removed = await supabase.storage.from(bucket).remove([path]);
+    if (!removed.error) {
+      await auth(userId);
+      await supabase
+        .from("car_documents")
+        .delete()
+        .eq("id", id)
+        .eq("car_id", carId);
+    }
+    throw new Error("carCare.attachment_retry");
+  }
+  return id;
+}
+export async function carDocumentUrl(userId, document) {
+  await auth(userId);
+  const data = checked(
+    await supabase.storage
+      .from(bucket)
+      .createSignedUrl(document.storage_path, 60, {
+        download: document.file_name,
+      }),
+  );
+  await auth(userId);
+  const url = carManualUrl(data?.signedUrl);
+  if (!url) throw new Error("carCare.error");
+  return url;
+}
+export async function loadCarNotifications(userId, today) {
+  await auth(userId);
+  const day = new Date(`${today}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 14);
+  const rows =
+    checked(
+      await supabase
+        .from("car_plan_status")
+        .select(
+          "id,car_id,car_name,description,next_km,next_date,current_km,last_service_date,last_service_km",
+        )
+        .eq("user_id", userId)
+        .eq("enabled", true)
+        .eq("is_hidden", false)
+        .eq("reminders_enabled", true)
+        .or(
+          `next_date.lte.${day.toISOString().slice(0, 10)},km_remaining.lte.500`,
+        )
+        .order("id")
+        .limit(51),
+    ) || [];
+  return rows;
+}
+
+export async function listCarPreviousNotes(userId, carId, item) {
+  await auth(userId);
+  if (typeof item?.description !== "string" || !item.description.trim())
+    throw new Error("carCare.invalid_text");
+  const [recent, legacy] = await Promise.all([
+    supabase
+      .from("car_services")
+      .select("id,service_date,km_at_service,service_items")
+      .eq("car_id", carId)
+      .contains("service_items", [
+        item.plan_id
+          ? { plan_id: item.plan_id }
+          : { description: item.description },
+      ])
+      .order("service_date", { ascending: false })
+      .order("id")
+      .limit(10),
+    supabase
+      .from("car_maintenance")
+      .select("id,service_date,km_milestone,notes")
+      .eq("car_id", carId)
+      .ilike("description", item.description.replace(/[\\%_]/g, "\\$&"))
+      .not("notes", "is", null)
+      .order("km_milestone", { ascending: false })
+      .order("id")
+      .limit(10),
+  ]);
+  checked(recent);
+  checked(legacy);
+  return [
+    ...(recent.data || []).flatMap((row) =>
+      (row.service_items || [])
+        .filter(
+          (part) =>
+            (item.plan_id
+              ? part.plan_id === item.plan_id
+              : part.description === item.description) && part.notes,
+        )
+        .map((part) => ({
+          id: row.id,
+          date: row.service_date,
+          km: row.km_at_service,
+          notes: part.notes,
+        })),
+    ),
+    ...(legacy.data || [])
+      .filter((row) => row.notes)
+      .map((row) => ({
+        id: row.id,
+        date: row.service_date,
+        km: row.km_milestone,
+        notes: row.notes,
+      })),
+  ];
+}

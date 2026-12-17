@@ -222,6 +222,7 @@ export async function mockResponsiveApp(page, { theme = 'dark' } = {}) {
       url = new URL(req.url()),
       name = url.pathname.split('/').at(-1),
       single = (req.headers().accept || '').includes('vnd.pgrst.object');
+    if (name === 'car_maintenance_overview') return route.fulfill({json:{plans:[],total:0,current_km:15000,manuals:[]}});
     if (name === 'my_day_summary')
       return route.fulfill({
         json: { day: '2026-11-28', generated_at: stamp, sections: {} },

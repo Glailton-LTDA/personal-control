@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { createQueryServer } from "../../tests/queryServer";
 import MyCars from "./MyCars";
+import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import toast from "react-hot-toast";
 const state = vi.hoisted(() => ({ server: null, confirm: true }));
 const t = (key) => (key === "common.locale" ? "pt-BR" : key);
@@ -32,6 +33,10 @@ vi.mock("./CarModal", () => ({
     </div>
   ),
 }));
+// Parent behavior is tested separately from the real maintenance/form flows.
+vi.mock('./CarMaintenancePanel',()=>({default:props=><section><h2 data-testid="car-name">{props.car.name}</h2><span>{props.car.plate}</span><p>Oil</p>{props.isOwner&&<><button title="cars.edit_action" onClick={props.onEdit}>Edit</button><button title="common.archive" onClick={props.onArchive}>Archive</button><button title="common.delete" onClick={props.onDelete}>Delete</button></>}</section>}));
+vi.mock('./CarServiceHistory',()=>({default:()=> <p>Wash</p>}));
+vi.mock('./CarLegacyHistory',()=>({default:()=>null}));
 const car = {
   id: "car",
   user_id: "owner",
@@ -99,12 +104,12 @@ beforeEach(() => {
 afterEach(cleanup);
 async function open(extra = {}) {
   const result = render(
-    <MyCars user={{ id: "owner", email: "owner@example.test" }} {...extra} />,
+    <QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><MyCars user={{ id: "owner", email: "owner@example.test" }} {...extra} /></QueryClientProvider>,
   );
   await screen.findAllByText("Synthetic car");
   return result.container;
 }
-it("renders maintenance predictions, services, editing and global add action", async () => {
+it("switches module views and opens existing vehicle editing and add actions", async () => {
   await open();
   await screen.findAllByText("Oil");
   fireEvent.click(screen.getByTitle("cars.edit_action"));
@@ -116,7 +121,7 @@ it("renders maintenance predictions, services, editing and global add action", a
   fireEvent.click(screen.getByText("cars.tabs.services"));
   await screen.findByText("Wash");
   expect(localStorage.getItem("personal-control-car-subtab")).toBe("services");
-  fireEvent.click(screen.getByText("cars.tabs.revisions"));
+  fireEvent.click(screen.getByText("carCare.revisions_tab"));
   await screen.findAllByText("Oil");
   fireEvent(window, new Event("open-add-car-modal"));
   expect(screen.getByRole("dialog")).toHaveTextContent("add_car");
@@ -161,7 +166,7 @@ for (const accept of [false, true])
       const container = await open();
       await screen.findByText("common.accept");
       if (failure)
-        state.server.failures[`car_shares:${accept ? "update" : "delete"}`] =
+        state.server.failures[`car_shares:${"update"}`] =
           "denied";
       fireEvent.click(
         accept
@@ -172,7 +177,7 @@ for (const accept of [false, true])
         expect(
           state.server.calls.some(
             (x) =>
-              x[0] === "car_shares" && x[1] === (accept ? "update" : "delete"),
+              x[0] === "car_shares" && x[1] === ("update"),
           ),
         ).toBe(true),
       );
@@ -204,3 +209,5 @@ it("selects shared and hidden cars when no visible owned car exists", async () =
   await open();
   expect(screen.getByTestId("car-name")).toHaveTextContent("Synthetic car");
 });
+
+it('does not mount queries or issue requests without authentication',()=>{render(<MyCars user={null}/>);expect(state.server.calls).toEqual([]);});

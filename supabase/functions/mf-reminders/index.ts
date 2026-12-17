@@ -1,3 +1,4 @@
+import {sendCarReminders,cleanupCarDocuments} from '../_shared/car-reminders.js';
 import { readPushPreferences } from '../_shared/notification-preferences.ts';
 import {
   financeTransactionCopy,
@@ -272,7 +273,14 @@ Deno.serve(async (req) => {
       }
     }
 
+    try { await cleanupCarDocuments(supabase); } catch { console.warn('car_document_cleanup_pending'); }
     let sent = 0;
+    try {
+      sent += await sendCarReminders(supabase,todayISO,{subscriptions:async (_db: unknown,id: string)=>byUser.get(id)||[],send:sendGlobalPush});
+    } catch {
+      // A failure in vehicle reminders must not block finance reminders.
+      console.warn('car_reminders_pending');
+    }
     for (const [userId, userSubs] of byUser) {
       const preferences=await readPushPreferences(supabase,userId);
       if (!preferences.push_finance_transactions_enabled && !preferences.push_finance_invoices_enabled) continue;

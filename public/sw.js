@@ -41,7 +41,7 @@ self.addEventListener('push', (event) => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { /* malformed */ }
   if (!payload || typeof payload !== 'object') return;
-  if (payload.type && !['mf-reminder', 'health-reminder'].includes(payload.type)) return;
+  if (payload.type && !['mf-reminder', 'health-reminder', 'app-reminder'].includes(payload.type)) return;
   const health = payload.type === 'health-reminder' ? payload.notificationAction : null;
   const valid = health && uuid(health.ownerId) && uuid(health.reminderId) && Number.isFinite(Date.parse(health.remindAt));
   const actions = valid && Array.isArray(payload.actions) ? payload.actions.filter(item =>
