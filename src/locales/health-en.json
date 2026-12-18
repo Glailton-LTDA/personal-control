@@ -344,7 +344,20 @@
     "period_ended_hint": "The scheduled period has ended. You can still correct previous doses in the history or calendar.",
     "treatment_status_closed": "Ended",
     "more_actions": "More actions",
-    "add_record": "Add record"
+    "add_record": "Add record",
+    "cycle_day": "Day {{day, number}} of {{total, number}}",
+    "cycle_not_started": "Not started yet",
+    "dose_progress": "{{taken, number}} of {{planned, number}} doses taken",
+    "dose_progress_label": "Doses taken progress",
+    "today_progress": "{{taken, number}} of {{planned, number}}",
+    "treatment_evolution": "Treatment progress",
+    "regularity": "Dose adherence",
+    "day_complete": "Complete",
+    "day_partial": "Partial",
+    "day_pending": "Overdue",
+    "day_skipped": "Skipped",
+    "day_future": "Future",
+    "day_empty": "No doses"
   },
   "nav": {
     "health": "Medical guide",

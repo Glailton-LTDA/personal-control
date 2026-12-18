@@ -1,5 +1,15 @@
-import { treatmentDisplayStatus } from '../../lib/treatmentLifecycle';
-import HealthActions from './HealthActions';
+import useDoseToggle from "../../hooks/useDoseToggle";
+import TreatmentProgress from "./TreatmentProgress";
+import TreatmentDoseButtons from "./TreatmentDoseButtons";
+import TreatmentCalendarGrid, {
+  TreatmentCalendarLegend,
+} from "./TreatmentCalendarGrid";
+import {
+  doseCanToggle,
+  treatmentMonthOffset,
+} from "../../lib/treatmentPresentation";
+import { treatmentDisplayStatus } from "../../lib/treatmentLifecycle";
+import HealthActions from "./HealthActions";
 import React, { useState } from "react";
 import {
   ArrowLeft,
@@ -11,6 +21,8 @@ import {
   Pause,
   Play,
   X,
+  Pill,
+  Clock,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -19,7 +31,6 @@ import {
   useTreatmentHistory,
   useTreatmentState,
   useRecordDose,
-  useUndoDose,
 } from "../../hooks/useTreatments";
 import {
   addDays,
@@ -91,8 +102,10 @@ export default function TreatmentDetail({
   );
   const state = useTreatmentState(userId);
   const record = useRecordDose(userId);
-  const undo = useUndoDose(userId);
-  const busy = state.isPending || record.isPending || undo.isPending;
+  const dose = useDoseToggle(userId, medicationId, {
+    amount: medication?.dose,
+  });
+  const busy = state.isPending || record.isPending || dose.busy;
   const date = (value, timeOnly = false) =>
     new Intl.DateTimeFormat(
       i18n.language,
@@ -115,7 +128,10 @@ export default function TreatmentDetail({
       status: slot.status === "skipped" ? "skipped" : "taken",
       takenLocal: `${formatLocalDate(actual, timezone)}T${formatLocalTime(actual, timezone)}`,
       amount: slot.amount || slot.planned_amount || medication.dose,
-      reason: slot.reason === "retroactive_at_creation" ? t("health.retroactive_dose_reason") : slot.reason || "",
+      reason:
+        slot.reason === "retroactive_at_creation"
+          ? t("health.retroactive_dose_reason")
+          : slot.reason || "",
       expectedVersion: slot.record_version || 0,
       requestId: crypto.randomUUID(),
     });
@@ -151,19 +167,6 @@ export default function TreatmentDetail({
       setError(err.message);
     }
   };
-  const undoSlot = async (slot) => {
-    if (!window.confirm(t("health.confirm_undo_dose"))) return;
-    setError("");
-    try {
-      await undo.mutateAsync({
-        medicationId,
-        scheduledAt: slot.scheduled_at,
-        expectedVersion: slot.record_version,
-      });
-    } catch (err) {
-      setError(err.message);
-    }
-  };
   const changeState = async () => {
     setError("");
     try {
@@ -185,47 +188,50 @@ export default function TreatmentDetail({
     >
       <div className="health-grow">
         <strong>{date(slot.scheduled_at)}</strong>
-        <p className="health-muted">{t("health.scheduled_at")}</p>
         <span className={`health-status health-status-${slot.status}`}>
           {t(`health.${STATUS[slot.status] || "scheduled"}`)}
         </span>
         {slot.taken_at && (
-          <p>
+          <p className="health-muted">
             {t("health.taken_at")}: {date(slot.taken_at)}
           </p>
         )}
-        {slot.amount && <p>{slot.amount}</p>}
+        {(slot.amount || slot.planned_amount) && (
+          <small>{slot.amount || slot.planned_amount}</small>
+        )}
         {slot.reason === "retroactive_at_creation" && (
           <p className="health-muted">{t("health.retroactive_dose_reason")}</p>
         )}
       </div>
-      <div className="health-actions">
-        {slot.status === "missed" && (
+      <div className="health-slot-actions">
+        {doseCanToggle(slot) && (
           <button
-            className="btn-primary"
+            className={
+              ["taken", "skipped"].includes(slot.status)
+                ? "btn-secondary"
+                : "btn-primary"
+            }
             disabled={busy}
-            onClick={() => openDose(slot)}
+            onClick={() => dose.toggle(slot)}
           >
-            {t("health.treatment_record_dose")}
+            {t(
+              ["taken", "skipped"].includes(slot.status)
+                ? "health.treatment_undo_dose"
+                : "health.treatment_record_dose",
+            )}
           </button>
         )}
-        {["taken", "skipped"].includes(slot.status) && (
-          <>
+        {doseCanToggle(slot) && (
+          <HealthActions>
             <button
               className="btn-secondary"
               disabled={busy}
               onClick={() => openDose(slot)}
             >
+              <Edit size={16} />
               {t("health.edit")}
             </button>
-            <button
-              className="btn-secondary"
-              disabled={busy}
-              onClick={() => undoSlot(slot)}
-            >
-              {t("health.treatment_undo_dose")}
-            </button>
-          </>
+          </HealthActions>
         )}
       </div>
     </li>
@@ -234,18 +240,14 @@ export default function TreatmentDetail({
   if (detail.isError) return <HealthError query={detail} />;
   if (!medication) return <HealthEmpty />;
   const displayStatus = treatmentDisplayStatus(medication);
-  const periodEnded = displayStatus === 'period_ended';
-  const dueSlot = (detail.data.today || [])
-    .filter((slot) => slot.status === "missed")
-    .at(-1);
+  const periodEnded = displayStatus === "period_ended";
   const days = calendar.data?.days || [];
   const chosen = days.find((day) => day.date === (selectedDay || today));
-  const total = stats?.total_predicted;
   const regularity = stats?.due_recent
     ? Math.round((stats.taken_due / stats.due_recent) * 100)
     : null;
   return (
-    <section className="health-section">
+    <section className="health-section health-treatment-detail">
       <button
         className="btn-secondary health-back"
         onClick={() => navigate("health/medications")}
@@ -254,6 +256,9 @@ export default function TreatmentDetail({
         {t("health.back")}
       </button>
       <header className="health-row health-treatment-header">
+        <span className="health-medication-icon">
+          <Pill size={26} aria-hidden="true" />
+        </span>
         <div className="health-grow">
           <h2>{medication.name}</h2>
           <HealthStatus status={displayStatus} />
@@ -303,14 +308,6 @@ export default function TreatmentDetail({
             </>
           )}
           <button
-            className="btn-primary"
-            disabled={busy || !dueSlot || periodEnded}
-            onClick={() => openDose(dueSlot)}
-          >
-            <Check size={18} />
-            {t("health.treatment_record_dose")}
-          </button>
-          <button
             className="btn-secondary"
             disabled={busy}
             onClick={() =>
@@ -325,10 +322,14 @@ export default function TreatmentDetail({
           </button>
         </HealthActions>
       </header>
-      {periodEnded && <p className="health-muted">{t("health.period_ended_hint")}</p>}
-      {error && !recording && !stateAction && (
+      {periodEnded && (
+        <p className="health-muted">{t("health.period_ended_hint")}</p>
+      )}
+      {(error || dose.error) && !recording && !stateAction && (
         <p role="alert" className="health-error">
-          {t(`health.${error}`, { defaultValue: t("health.error") })}
+          {t(`health.${error || dose.error}`, {
+            defaultValue: t("health.error"),
+          })}
         </p>
       )}
       <nav className="health-tabs" aria-label={t("health.summary")}>
@@ -354,45 +355,37 @@ export default function TreatmentDetail({
         ))}
       </nav>
       {tab === "summary" && (
-        <div className="health-treatment-columns">
-          <div className="health-section">
-            <section className="glass-card health-card">
-              <h3>{t("health.treatment_summary")}</h3>
-              <p>
-                {t(
-                  schedule?.duration_kind === "continuous"
-                    ? "health.treatment_duration_continuous"
-                    : "health.duration_days",
-                  { count: schedule?.duration_days || 0 },
-                )}
-              </p>
-              {total != null && (
-                <>
-                  <p>
-                    {t("health.taken_of_planned", {
-                      taken: stats?.taken_total || 0,
-                      planned: total,
-                    })}
-                  </p>
-                  <progress
-                    aria-label={t("health.treatment_summary")}
-                    value={stats?.taken_total || 0}
-                    max={Math.max(total, 1)}
-                  />
-                </>
-              )}
-              <dl className="health-treatment-metrics">
-                {[
-                  ["treatment_taken", stats?.taken_total],
-                  ["treatment_skipped", stats?.skipped_total],
-                  ["treatment_overdue", stats?.overdue],
-                ].map(([key, value]) => (
-                  <div key={key}>
-                    <dt>{t(`health.${key}`)}</dt>
-                    <dd>{value || 0}</dd>
-                  </div>
-                ))}
-              </dl>
+        <div className="health-treatment-summary-layout">
+          <section className="glass-card health-card health-treatment-evolution">
+            <h3>{t("health.treatment_evolution")}</h3>
+            <TreatmentProgress
+              record={{
+                ...medication,
+                schedule,
+                total_predicted: stats?.total_predicted,
+                taken_total: stats?.taken_total,
+                today: {
+                  planned: detail.data.today?.length || 0,
+                  taken: (detail.data.today || []).filter(
+                    (slot) => slot.status === "taken",
+                  ).length,
+                },
+              }}
+            />
+            <dl className="health-treatment-metrics">
+              {[
+                ["treatment_taken", stats?.taken_total, "taken"],
+                ["treatment_skipped", stats?.skipped_total, "skipped"],
+                ["treatment_overdue", stats?.overdue, "missed"],
+              ].map(([key, value, status]) => (
+                <div key={key} className={`health-metric-${status}`}>
+                  <dt>{t(`health.${key}`)}</dt>
+                  <dd>{value || 0}</dd>
+                </div>
+              ))}
+            </dl>
+            <details className="health-regularity">
+              <summary>{t("health.regularity")}</summary>
               <p>
                 {regularity == null
                   ? t("health.no_elapsed_doses")
@@ -401,97 +394,93 @@ export default function TreatmentDetail({
               <small className="health-muted">
                 {t("health.regularity_window")}
               </small>
-            </section>
-            <section className="glass-card health-card">
-              <h3>{t("health.last_seven_days")}</h3>
-              {calendar.isLoading ? (
-                <HealthLoading />
-              ) : calendar.isError ? (
-                <HealthError query={calendar} />
-              ) : (
-                <div className="health-treatment-week">
-                  {Array.from({ length: 7 }, (_, index) =>
-                    addDays(today, index - 6),
-                  ).map((day) => {
-                    const slots =
-                      days.find((row) => row.date === day)?.slots || [];
-                    const pending = slots.some((slot) =>
-                      ["missed", "skipped"].includes(slot.status),
-                    );
-                    return (
-                      <button
-                        key={day}
-                        className={
-                          pending ? "health-day-pending" : "health-day-complete"
-                        }
-                        onClick={() => {
-                          setSelectedDay(day);
-                          setTab("calendar");
-                          setMonthOffset(0);
-                        }}
-                        aria-label={localDateLabel(day)}
-                      >
-                        <span>
-                          {new Intl.DateTimeFormat(i18n.language, {
-                            weekday: "short",
-                            timeZone: "UTC",
-                          }).format(new Date(day + "T12:00:00Z"))}
-                        </span>
-                        <strong>{Number(day.slice(-2))}</strong>
-                        <span>
-                          {slots.length ? (pending ? "!" : "✓") : "—"}
-                        </span>
-                      </button>
-                    );
-                  })}
+            </details>
+          </section>
+          <section className="glass-card health-card health-treatment-today">
+            <h3>{t("health.today_doses")}</h3>
+            <p className="health-muted">{localDateLabel(today)}</p>
+            {detail.data.today?.length ? (
+              <TreatmentDoseButtons
+                slots={detail.data.today}
+                timezone={timezone}
+                busy={busy}
+                onToggle={dose.toggle}
+              />
+            ) : (
+              <p>{t("health.treatment_no_slots")}</p>
+            )}
+            <div className="health-next-highlight">
+              <Clock size={20} aria-hidden="true" />
+              <div>
+                <span>{t("health.next_dose")}</span>
+                <strong>
+                  {detail.data.next?.[0]
+                    ? date(detail.data.next[0].scheduled_at)
+                    : t("health.treatment_no_slots")}
+                </strong>
+              </div>
+            </div>
+          </section>
+          <section className="glass-card health-card health-treatment-week-panel">
+            <h3>{t("health.last_seven_days")}</h3>
+            {calendar.isLoading ? (
+              <HealthLoading />
+            ) : calendar.isError ? (
+              <HealthError query={calendar} />
+            ) : (
+              <>
+                <TreatmentCalendarGrid
+                  week
+                  days={days}
+                  from={addDays(today, -6)}
+                  to={today}
+                  selected={today}
+                  onSelect={(day) => {
+                    setSelectedDay(day);
+                    setTab("calendar");
+                    setMonthOffset(treatmentMonthOffset(today, day));
+                  }}
+                />
+                <TreatmentCalendarLegend />
+              </>
+            )}
+          </section>
+          <details className="glass-card health-card health-treatment-information">
+            <summary>{t("health.treatment_information")}</summary>
+            <dl>
+              {medication.starts_on && (
+                <div>
+                  <dt>{t("health.starts_on")}</dt>
+                  <dd>{localDateLabel(medication.starts_on)}</dd>
                 </div>
               )}
-            </section>
-            <section className="glass-card health-card">
-              <h3>{t("health.treatment_information")}</h3>
-              <p>{t("health.timezone_snapshot", { timezone })}</p>
-              {schedule?.anchor_at && (
-                <p>
-                  {t("health.first_dose", { date: date(schedule.anchor_at) })}
-                </p>
+              {medication.ends_on && (
+                <div>
+                  <dt>{t("health.ends_on")}</dt>
+                  <dd>{localDateLabel(medication.ends_on)}</dd>
+                </div>
               )}
-              {schedule?.last_slot && (
-                <p>
-                  {t("health.last_dose", { date: date(schedule.last_slot) })}
-                </p>
-              )}
-              {medication.notes && (
-                <p className="health-text">{medication.notes}</p>
-              )}
-              <button
-                className="btn-secondary"
-                onClick={() => setTab("documents")}
-              >
-                <FileText size={18} />
-                {t("health.documents")}
-              </button>
-            </section>
-          </div>
-          <div className="health-section">
-            <section>
-              <h3>{t("health.today_doses")}</h3>
-              {detail.data.today?.length ? (
-                <ul className="health-list">
-                  {detail.data.today.map(renderSlot)}
-                </ul>
-              ) : (
-                <p>{t("health.treatment_no_slots")}</p>
-              )}
-            </section>
-            <section className="glass-card health-card">
-              <h3>{t("health.next_dose")}</h3>
-              {detail.data.next?.[0] ? (
-                <p>{date(detail.data.next[0].scheduled_at)}</p>
-              ) : (
-                <p>{t("health.treatment_no_slots")}</p>
-              )}
-            </section>
-          </div>
+            </dl>
+            <p>{t("health.timezone_snapshot", { timezone })}</p>
+            {schedule?.anchor_at && (
+              <p>
+                {t("health.first_dose", { date: date(schedule.anchor_at) })}
+              </p>
+            )}
+            {schedule?.last_slot && (
+              <p>{t("health.last_dose", { date: date(schedule.last_slot) })}</p>
+            )}
+            {medication.notes && (
+              <p className="health-text">{medication.notes}</p>
+            )}
+            <button
+              className="btn-secondary"
+              onClick={() => setTab("documents")}
+            >
+              <FileText size={18} />
+              {t("health.documents")}
+            </button>
+          </details>
         </div>
       )}
       {tab === "calendar" && (
@@ -532,74 +521,18 @@ export default function TreatmentDetail({
               <HealthError query={calendar} />
             ) : (
               <>
-                <div className="health-treatment-calendar">
-                  {Array.from({ length: 7 }, (_, index) => (
-                    <span key={index} className="health-muted">
-                      {new Intl.DateTimeFormat(i18n.language, {
-                        weekday: "narrow",
-                        timeZone: "UTC",
-                      }).format(new Date(Date.UTC(2026, 10, index + 1)))}
-                    </span>
-                  ))}
-                  {Array.from({ length: month.getUTCDay() }, (_, index) => (
-                    <span key={`blank-${index}`} />
-                  ))}
-                  {Array.from({ length: Number(end.slice(-2)) }, (_, index) => {
-                    const day =
-                      start.slice(0, 8) + String(index + 1).padStart(2, "0");
-                    const slots =
-                      days.find((row) => row.date === day)?.slots || [];
-                    const skipped = slots.some(
-                      (slot) => slot.status === "skipped",
-                    );
-                    const pending = slots.some(
-                      (slot) => slot.status === "missed",
-                    );
-                    const taken =
-                      slots.length > 0 &&
-                      slots.every((slot) => slot.status === "taken");
-                    return (
-                      <button
-                        key={day}
-                        aria-label={t("health.calendar_day_summary", {
-                          date: localDateLabel(day),
-                          planned: slots.length,
-                          taken: slots.filter((slot) => slot.status === "taken")
-                            .length,
-                        })}
-                        aria-pressed={day === (selectedDay || today)}
-                        className={
-                          skipped
-                            ? "health-day-skipped"
-                            : pending
-                              ? "health-day-pending"
-                              : taken
-                                ? "health-day-complete"
-                                : ""
-                        }
-                        onClick={() => setSelectedDay(day)}
-                      >
-                        <strong>{index + 1}</strong>
-                        <span>
-                          {skipped
-                            ? "×"
-                            : pending
-                              ? "!"
-                              : taken
-                                ? "✓"
-                                : slots.length
-                                  ? "○"
-                                  : "—"}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="health-muted">{t("health.calendar_legend")}</p>
+                <TreatmentCalendarGrid
+                  days={days}
+                  from={start}
+                  to={end}
+                  selected={selectedDay || today}
+                  onSelect={setSelectedDay}
+                />
+                <TreatmentCalendarLegend />
               </>
             )}
           </section>
-          <section>
+          <section className="health-section health-calendar-day-details">
             <h3>{localDateLabel(selectedDay || today)}</h3>
             {chosen?.slots?.length ? (
               <ul className="health-list">{chosen.slots.map(renderSlot)}</ul>
@@ -610,8 +543,9 @@ export default function TreatmentDetail({
         </div>
       )}
       {tab === "history" && (
-        <section className="health-section">
-          <label className="health-field">
+        <section className="health-section health-dose-history">
+          <h3>{t("health.treatment_history")}</h3>
+          <label className="health-field health-history-filter">
             <span>{t("health.status")}</span>
             <select
               value={filter}

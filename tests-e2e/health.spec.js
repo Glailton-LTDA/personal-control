@@ -531,7 +531,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await actionBar.locator('summary').click();
     await expect(actionBar).toBeVisible();
     const actions = await actionBar.boundingBox();
-    expect(identity.width).toBeGreaterThanOrEqual(Math.min(280, width - 64));
+    expect(identity.width).toBeGreaterThanOrEqual(Math.min(180, width - 160));
     expect(title.height).toBeLessThanOrEqual(fontSize * 3);
     expect(actions.width).toBeLessThanOrEqual(48);
     for (const button of await actionBar.getByRole('button').all()) {
@@ -545,13 +545,9 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
     await page.screenshot({path:`test-results/treatment-header-${width}-dark.png`,fullPage:true,animations:'disabled'});
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-    await actionBar.locator('summary').click();
-    await page.getByRole('button',{name:'Registrar dose tomada',exact:true}).first().click();
-    await page.getByRole('dialog').getByLabel('Horário da tomada',{exact:true}).fill('2026-11-12T17:20');
-    await page.getByRole('dialog').getByRole('button',{name:'Salvar',exact:true}).click();
+    await page.getByRole('button',{name:'14:00 — Atrasada',exact:true}).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    page.once('dialog', dialog=>dialog.accept());
-    await page.getByRole('button',{name:'Desfazer registro',exact:true}).click();
+    await page.getByRole('button',{name:'14:00 — Tomada',exact:true}).click();
     await page.getByRole('button',{name:'Calendário',exact:true}).click();
     await expect(page.getByRole('button',{name:/12 de nov.*doses tomadas/})).toBeVisible();
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);

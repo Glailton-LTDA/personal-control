@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import MyCars from './MyCars';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 
 // Mock react-i18next - Minimalist but robust
@@ -55,6 +56,10 @@ describe('MyCars', () => {
       
       const chain = {
         select: vi.fn(() => chain),
+        in: vi.fn(() => chain),
+        limit: vi.fn(() => chain),
+        range: vi.fn(() => chain),
+        abortSignal: vi.fn(() => chain),
         eq: vi.fn(() => chain),
         order: vi.fn(() => chain),
         delete: vi.fn(() => chain),
@@ -70,7 +75,7 @@ describe('MyCars', () => {
   });
 
   it('renders the car list and selects the first one', async () => {
-    render(<MyCars user={mockUser} />);
+    render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><MyCars user={mockUser} /></QueryClientProvider>);
 
     // Check for car titles using the container test id we added previously
     await waitFor(() => {

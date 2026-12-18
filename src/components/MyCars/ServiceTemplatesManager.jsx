@@ -17,9 +17,9 @@ export default function ServiceTemplatesManager({ user }) {
     setLoading(true);
     const { data } = await supabase
       .from('car_service_templates')
-      .select('*')
+      .select('id,description,km_milestone,user_id,interval_km,interval_months')
       .order('description')
-      .order('km_milestone');
+      .order('km_milestone').limit(501);
     if (data) setTemplates(data);
     setLoading(false);
   }
@@ -39,7 +39,7 @@ export default function ServiceTemplatesManager({ user }) {
       fetchTemplates();
       toast.success(t('cars.milestone_added', 'Milestone adicionado!'));
     } else {
-      toast.error(t('cars.errors.service_log_failed', 'Erro ao adicionar') + ': ' + error.message);
+      toast.error(t('cars.errors.service_log_failed'));
     }
     setSaving(false);
   }
@@ -170,7 +170,7 @@ export default function ServiceTemplatesManager({ user }) {
               type="number"
               value={form.interval_km}
               onChange={e => setForm({ ...form, interval_km: e.target.value })}
-              placeholder="Ex: 10000"
+              placeholder={t('carCare.interval_km')}
             />
           </div>
           <div className="input-group" style={{ marginBottom: 0 }}>
@@ -179,7 +179,7 @@ export default function ServiceTemplatesManager({ user }) {
               type="number"
               value={form.interval_months}
               onChange={e => setForm({ ...form, interval_months: e.target.value })}
-              placeholder="Ex: 12"
+              placeholder={t('carCare.interval_months')}
             />
           </div>
           <button className="btn-primary" onClick={addTemplate} disabled={saving || !form.description.trim()} style={{ height: '42px', padding: '0 1.5rem' }}>

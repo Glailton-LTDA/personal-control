@@ -344,7 +344,20 @@
     "period_ended_hint": "O período previsto terminou. Você ainda pode corrigir doses anteriores no histórico ou calendário.",
     "treatment_status_closed": "Encerrados",
     "more_actions": "Mais ações",
-    "add_record": "Adicionar registro"
+    "add_record": "Adicionar registro",
+    "cycle_day": "Dia {{day, number}} de {{total, number}}",
+    "cycle_not_started": "Ainda não iniciado",
+    "dose_progress": "{{taken, number}} de {{planned, number}} doses tomadas",
+    "dose_progress_label": "Progresso das doses tomadas",
+    "today_progress": "{{taken, number}} de {{planned, number}}",
+    "treatment_evolution": "Evolução do tratamento",
+    "regularity": "Regularidade de uso",
+    "day_complete": "Completo",
+    "day_partial": "Parcial",
+    "day_pending": "Atrasadas",
+    "day_skipped": "Não tomada",
+    "day_future": "Futura",
+    "day_empty": "Sem doses"
   },
   "nav": {
     "health": "Guia médico",

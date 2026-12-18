@@ -1,3 +1,6 @@
+import carCarePt from './locales/car-care-pt.json';
+import carCareEn from './locales/car-care-en.json';
+import carCareEs from './locales/car-care-es.json';
 import syncCenterPt from './locales/sync-center-pt.json';
 import syncCenterEn from './locales/sync-center-en.json';
 import syncCenterEs from './locales/sync-center-es.json';
@@ -6755,5 +6758,9 @@ for (const [language, resource] of Object.entries({ pt: myDayPt, en: myDayEn, es
 export default i18n;
 
 for (const [language, resource] of Object.entries({ pt: syncCenterPt, en: syncCenterEn, es: syncCenterEs })) {
+  i18n.addResourceBundle(language, 'translation', resource, true, true);
+}
+
+for (const [language, resource] of Object.entries({pt:carCarePt,en:carCareEn,es:carCareEs})) {
   i18n.addResourceBundle(language, 'translation', resource, true, true);
 }

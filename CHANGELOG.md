@@ -1,5 +1,30 @@
 # Changelog
 
+## [2.17.0] - 2026-12-18
+
+- Guia médico: lista de medicamentos com progresso individual, resumo colorido e cards adaptados a celular, tablet e desktop.
+- Resumo do tratamento reorganizado, informações secundárias recolhidas e calendário com distinção entre dias completos, parciais, atrasados e sem doses.
+- Registro e desfazer de doses com um toque também nos detalhes, mantendo editor de correções, histórico e controle de concorrência.
+- Consultas existentes reaproveitadas, traduções PT/EN/ES e temas claro/escuro; nenhuma migration necessária.
+
+## [2.16.0] - 2026-12-17
+
+- Meus Carros: plano individual por data/km, revisões com vários serviços, avulsos com recorrência opcional e comentários por item.
+- Histórico anterior preservado, edição com controle de concorrência, manuais e comprovantes em Storage privada.
+- Lembretes no sino global e na categoria de push dos Ajustes, reutilizando o worker e o cadastro de dispositivos existentes.
+- Resumo agregado no servidor, históricos paginados e correção da previsão para usar a data real do serviço.
+- Menu de ações do veículo contido na tela estreita, sem controles ocultos ocupando espaço fora da área visível.
+- Migração canônica `20261217022507_car_maintenance_plan.sql`; aplicar antes do frontend/workers.
+
+
+## [2.15.1] - 2026-12-15
+
+### Manutenção
+- Diagnóstico administrativo da configuração e do acesso ao provedor de e-mail, por execução manual no workflow protegido de produção. Usa apenas leitura e não envia e-mails, altera dados ou publica funções.
+- O relatório contém somente códigos técnicos, presença de configuração e status HTTP; não expõe URLs, segredos, destinatários ou respostas externas. A checagem lê a configuração dentro da função e exige token administrativo validado pelo Supabase para o projeto.
+- Falhas de entrega passam a registrar somente código técnico e status HTTP, sem payload, credenciais ou texto do provedor.
+
+
 ## [2.15.0] - 2026-12-14
 
 ### Melhorias

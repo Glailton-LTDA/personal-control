@@ -1,0 +1,381 @@
+import { beforeEach, it, expect, vi } from "vitest";
+import * as api from "./carData";
+const state = vi.hoisted(() => ({
+  owner: "owner",
+  result: { data: [], error: null },
+  calls: [],
+  results: [],
+  upload: vi.fn(),
+  remove: vi.fn(),
+  sign: vi.fn(),
+  rpc: vi.fn(),
+}));
+vi.mock("./offline/owner", () => ({
+  offlineIdentity: async () => state.owner,
+}));
+vi.mock("./supabase", () => ({
+  supabase: {
+    rpc: (...a) => state.rpc(...a),
+    from: (table) => {
+      const q = {};
+      for (const method of [
+        "select",
+        "eq",
+        "order",
+        "range",
+        "limit",
+        "or",
+        "contains",
+        "not",
+        "ilike",
+        "upsert",
+        "insert",
+        "update",
+        "delete",
+        "single",
+      ])
+        q[method] = (...args) => {
+          state.calls.push([table, method, ...args]);
+          return q;
+        };
+      q.then = (yes, no) =>
+        Promise.resolve(
+          state.results.length ? state.results.shift() : state.result,
+        ).then(yes, no);
+      return q;
+    },
+    storage: {
+      from: () => ({
+        upload: (...a) => state.upload(...a),
+        remove: (...a) => state.remove(...a),
+        createSignedUrl: (...a) => state.sign(...a),
+      }),
+    },
+  },
+}));
+const form = {
+  kind: "service",
+  date: "2026-12-15",
+  km: 1,
+  amount: "10.05",
+  notes: "",
+  workshop: "",
+  description: "Synthetic",
+};
+const items = [{ description: "Synthetic", selected: true }];
+const file = () =>
+  new File(["%PDF-1.7 synthetic"], "synthetic.pdf", {
+    type: "application/pdf",
+  });
+beforeEach(() => {
+  state.owner = "owner";
+  state.result = { data: [], error: null };
+  state.results = [];
+  state.calls = [];
+  state.rpc.mockReset().mockResolvedValue({ data: "saved", error: null });
+  state.upload.mockReset().mockResolvedValue({ data: {}, error: null });
+  state.remove.mockReset().mockResolvedValue({ data: [], error: null });
+  state.sign.mockReset().mockResolvedValue({
+    data: { signedUrl: "https://example.test/signed" },
+    error: null,
+  });
+});
+it("requires authentication before all reads, writes and storage requests", async () => {
+  for (const work of [
+    () => api.loadCarOverview(null, "car"),
+    () => api.saveCarPlan(null, "car", []),
+    () => api.recordCarService(null, "car", "id", form, items),
+    () => api.listCarServices(null, "car"),
+    () => api.listCarDocuments(null, "car"),
+    () => api.saveCarManualLink(null, "car", {}),
+    () => api.uploadCarDocument(null, "car", file()),
+    () => api.carDocumentUrl(null, {}),
+    () => api.loadCarNotifications(null, "2026-12-15"),
+    () => api.listCarPreviousNotes(null, "car", {}),
+  ])
+    await expect(work()).rejects.toThrow("auth_required");
+  expect(state.calls).toEqual([]);
+  expect(state.rpc).not.toHaveBeenCalled();
+  expect(state.upload).not.toHaveBeenCalled();
+});
+it("uses the aggregate and atomic RPCs with validated payloads and stable operation IDs", async () => {
+  expect(await api.loadCarOverview("owner", "car")).toBe("saved");
+  expect(state.rpc).toHaveBeenLastCalledWith("car_maintenance_overview", {
+    p_car_id: "car",
+  });
+  await expect(api.loadCarOverview("owner", null)).rejects.toThrow();
+  expect(
+    await api.recordCarService("owner", "car", "operation", form, items),
+  ).toBe("saved");
+  expect(state.rpc).toHaveBeenLastCalledWith(
+    "car_record_service",
+    expect.objectContaining({
+      p_car_id: "car",
+      p_request_id: "operation",
+      p_payload: expect.objectContaining({
+        amount: "10.05",
+        items: [expect.objectContaining({ description: "Synthetic" })],
+      }),
+    }),
+  );
+  state.rpc.mockResolvedValue({ error: { message: "private" } });
+  await expect(api.loadCarOverview("owner", "car")).rejects.toThrow(
+    "carCare.error",
+  );
+});
+it("persists the plan with a fixed parent and rejects invalid data before connecting", async () => {
+  await api.saveCarPlan("owner", "car", [
+    {
+      id: "plan",
+      car_id: "forged",
+      description: "Oil",
+      interval_km: 10,
+      reference_km: "",
+    },
+  ]);
+  expect(state.calls).toContainEqual([
+    "car_plan_items",
+    "upsert",
+    [expect.objectContaining({ car_id: "car" })],
+    { onConflict: "id" },
+  ]);
+  state.calls = [];
+  await expect(api.saveCarPlan("owner", "car", [])).rejects.toThrow(
+    "plan_limit",
+  );
+  expect(state.calls).toEqual([]);
+});
+it("bounds and orders histories, document metadata and notification lookups without select-star", async () => {
+  state.result = {
+    data: Array.from({ length: 21 }, (_, id) => ({ id })),
+    error: null,
+  };
+  expect(await api.listCarServices("owner", "car", 2)).toMatchObject({
+    rows: expect.any(Array),
+    hasMore: true,
+  });
+  expect(state.calls).toContainEqual(["car_services", "range", 40, 60]);
+  await api.listCarDocuments("owner", "car");
+  expect(state.calls).toContainEqual(["car_documents", "eq", "kind", "manual"]);
+  await api.listCarDocuments("owner", "car", "service");
+  expect(state.calls).toContainEqual([
+    "car_documents",
+    "eq",
+    "service_id",
+    "service",
+  ]);
+  await api.loadCarNotifications("owner", "2026-12-15");
+  expect(state.calls).toContainEqual([
+    "car_plan_status",
+    "or",
+    "next_date.lte.2026-12-29,km_remaining.lte.500",
+  ]);
+  expect(state.calls).toContainEqual([
+    "car_plan_status",
+    "eq",
+    "user_id",
+    "owner",
+  ]);
+  expect(state.calls).toContainEqual([
+    "car_plan_status",
+    "eq",
+    "is_hidden",
+    false,
+  ]);
+  expect(state.calls.some((c) => c[1] === "select" && c[2].includes("*"))).toBe(
+    false,
+  );
+  state.result = { data: null, error: null };
+  expect(await api.listCarServices("owner", "car")).toEqual({
+    rows: [],
+    hasMore: false,
+  });
+  expect(await api.listCarDocuments("owner", "car")).toEqual({
+    rows: [],
+    hasMore: false,
+  });
+  expect(await api.loadCarNotifications("owner", "2026-12-15")).toEqual([]);
+});
+it("accepts owner-scoped HTTPS links and model metadata, with controlled errors", async () => {
+  state.result = { data: [{ id: "car" }], error: null };
+  await api.saveCarManualLink("owner", "car", {
+    manual_url: "https://example.test/manual.pdf",
+    manufacturer: "Synthetic",
+    model: "Model",
+    model_year: "2022",
+    engine: "1.0",
+  });
+  expect(state.calls).toContainEqual(["cars", "eq", "user_id", "owner"]);
+  await expect(
+    api.saveCarManualLink("owner", "car", {
+      manual_url: "http://example.test",
+    }),
+  ).rejects.toThrow("invalid_url");
+  await expect(
+    api.saveCarManualLink("owner", "car", { model_year: 2300 }),
+  ).rejects.toThrow("invalid_number");
+  state.result = { data: [], error: null };
+  await expect(api.saveCarManualLink("owner", "car", {})).rejects.toThrow(
+    "carCare.error",
+  );
+});
+it("checks content signatures, MIME, size and manual PDF requirements before uploading", async () => {
+  expect(await api.validateCarFile(file(), "manual")).toBe("pdf");
+  const good = [
+    ["image/jpeg", new Uint8Array([255, 216, 255])],
+    ["image/png", new Uint8Array([137, 80, 78, 71])],
+    ["image/webp", "RIFFxxxxWEBP"],
+  ];
+  for (const [type, content] of good)
+    expect(
+      await api.validateCarFile(new File([content], "file", { type })),
+    ).toBeTruthy();
+  for (const f of [
+    new File(["html"], "wrong.pdf", { type: "application/pdf" }),
+    new File(["x"], "bad.svg", { type: "image/svg+xml" }),
+    new File([], "empty.pdf", { type: "application/pdf" }),
+  ])
+    await expect(api.validateCarFile(f)).rejects.toThrow("file_invalid");
+  await expect(api.validateCarFile({ size: 10485761 })).rejects.toThrow(
+    "file_large",
+  );
+  await expect(api.validateCarFile(null)).rejects.toThrow("file_large");
+  await expect(
+    api.validateCarFile(
+      new File([good[0][1]], "image.jpg", { type: "image/jpeg" }),
+      "manual",
+    ),
+  ).rejects.toThrow("file_invalid");
+});
+it("reserves private metadata, uploads without overwriting and only marks ready after success", async () => {
+  state.results = [
+    { data: [], error: null },
+    { data: { id: "doc" }, error: null },
+  ];
+  await api.uploadCarDocument("owner", "car", file(), { serviceId: "service" });
+  const inserted = state.calls.find((c) => c[1] === "insert")[2];
+  expect(inserted).toMatchObject({
+    car_id: "car",
+    service_id: "service",
+    kind: "receipt",
+    size_bytes: 18,
+  });
+  expect(inserted.storage_path).toMatch(/^car\/.+\.pdf$/);
+  expect(state.upload).toHaveBeenCalledWith(
+    inserted.storage_path,
+    expect.any(File),
+    { contentType: "application/pdf", upsert: false },
+  );
+  expect(state.calls).toContainEqual([
+    "car_documents",
+    "update",
+    { ready: true },
+  ]);
+});
+it.each([false, true])(
+  "cleans up failed uploads without orphaning private objects: cleanup failure=%s",
+  async (cleanupFailed) => {
+    state.upload.mockResolvedValue({ error: { message: "private" } });
+    state.remove.mockResolvedValue({ error: cleanupFailed ? {} : null });
+    await expect(api.uploadCarDocument("owner", "car", file())).rejects.toThrow(
+      "attachment_retry",
+    );
+    expect(state.calls.some((c) => c[1] === "delete")).toBe(!cleanupFailed);
+  },
+);
+it("uses short-lived download URLs and rejects malformed server responses", async () => {
+  expect(
+    await api.carDocumentUrl("owner", {
+      storage_path: "path",
+      file_name: "name.pdf",
+    }),
+  ).toBe("https://example.test/signed");
+  expect(state.sign).toHaveBeenCalledWith("path", 60, { download: "name.pdf" });
+  state.sign.mockResolvedValue({ data: { signedUrl: null }, error: null });
+  await expect(api.carDocumentUrl("owner", {})).rejects.toThrow();
+});
+it("merges earlier per-item comments and legacy notes using bounded parent-filtered reads", async () => {
+  state.results = [
+    {
+      data: [
+        {
+          id: "one",
+          service_date: "2026-01-01",
+          km_at_service: 1,
+          service_items: [
+            { plan_id: "plan", description: "Oil", notes: "New note" },
+            { plan_id: "other", notes: "Wrong item" },
+          ],
+        },
+      ],
+      error: null,
+    },
+    {
+      data: [
+        {
+          id: "old",
+          service_date: "2025-01-01",
+          km_milestone: 0,
+          notes: "Old note",
+        },
+      ],
+      error: null,
+    },
+  ];
+  expect(
+    await api.listCarPreviousNotes("owner", "car", {
+      plan_id: "plan",
+      description: "Oil",
+    }),
+  ).toEqual([
+    expect.objectContaining({ notes: "New note" }),
+    expect.objectContaining({ notes: "Old note" }),
+  ]);
+  state.results = [
+    {
+      data: [
+        {
+          id: "one",
+          service_items: [
+            { description: "Oil", notes: "Text" },
+            { description: "Other", notes: "No" },
+          ],
+        },
+      ],
+    },
+    { data: [] },
+  ];
+  expect(
+    await api.listCarPreviousNotes("owner", "car", { description: "Oil" }),
+  ).toHaveLength(1);
+  state.result = { data: null, error: { message: "secret" } };
+  await expect(
+    api.listCarPreviousNotes("owner", "car", { description: "Oil" }),
+  ).rejects.toThrow("carCare.error");
+});
+it("reports concurrency and plan-limit errors without exposing raw backend messages", async () => {
+  state.rpc.mockResolvedValueOnce({ error: { message: "request_conflict" } });
+  await expect(
+    api.recordCarService("owner", "car", "operation", form, items),
+  ).rejects.toThrow("carCare.conflict");
+  state.rpc.mockResolvedValueOnce({ error: { message: "car_plan_limit" } });
+  await expect(
+    api.recordCarService("owner", "car", "operation", form, items),
+  ).rejects.toThrow("carCare.plan_limit");
+});
+it("stops an attachment operation when the authenticated owner changes mid-upload", async () => {
+  state.upload.mockImplementationOnce(async () => {
+    state.owner = "other";
+    return { data: {}, error: null };
+  });
+  await expect(api.uploadCarDocument("owner", "car", file())).rejects.toThrow(
+    "auth_required",
+  );
+  expect(state.calls.some((call) => call[1] === "update")).toBe(false);
+  expect(state.remove).not.toHaveBeenCalled();
+  state.calls = [];
+  await expect(api.loadCarOverview("owner", "car")).rejects.toThrow(
+    "auth_required",
+  );
+  expect(state.calls).toEqual([]);
+});

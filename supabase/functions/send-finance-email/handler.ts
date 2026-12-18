@@ -8,6 +8,7 @@ export type EmailPayload = {
 // Dependency injection keeps authorization and delivery tests entirely local.
 export function createEmailHandler(deps: {
   authenticate: (authorization: string) => Promise<string | null>;
+  diagnose?: (authorization: string) => Promise<Record<string, unknown> | null>;
   deliver: (
     payload: EmailPayload,
     owner: string,
@@ -27,6 +28,12 @@ export function createEmailHandler(deps: {
     );
   return async (req: Request) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers });
+    if (req.method === 'GET' && new URL(req.url).searchParams.get('diagnostic') === 'provider' && deps.diagnose) {
+      try {
+        const report = await deps.diagnose(req.headers.get('Authorization') || '');
+        return report ? new Response(JSON.stringify(report), {status:200,headers:{...headers,'Cache-Control':'no-store'}}) : reply(401,'auth_required');
+      } catch { return reply(503,'service_unavailable'); }
+    }
     if (req.method !== "POST") return reply(405, "method_not_allowed");
     try {
       const authorization = req.headers.get("Authorization") || "";

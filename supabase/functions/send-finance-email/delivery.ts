@@ -1,4 +1,5 @@
 import type { EmailPayload } from "./handler.ts";
+import { probeEmailProvider } from './probe.ts';
 type ClientOptions = {
   global: { headers: { Authorization: string } };
   auth: { persistSession: boolean; autoRefreshToken: boolean };
@@ -20,6 +21,25 @@ export function createEmailDependencies(
   fetcher: typeof fetch = fetch,
 ) {
   return {
+    diagnose: async (authorization: string) => {
+      // The Management API verifies both the token and access to this project's
+      // secret metadata. Never trust caller-provided JWT roles or user metadata.
+      if (!/^Bearer sbp_[A-Za-z0-9_-]{20,200}$/.test(authorization)) return null;
+      const project = new URL(env('SUPABASE_URL') || '').hostname.match(/^([a-z]{20})\.supabase\.co$/)?.[1];
+      if (!project) return null;
+      const access = await fetcher(`https://api.supabase.com/v1/projects/${project}/secrets`, {
+        method:'GET',headers:{Authorization:authorization},redirect:'error',signal:AbortSignal.timeout(10000),
+      });
+      await access.body?.cancel();
+      if (access.status===401 || access.status===403) return null;
+      if (!access.ok) throw new Error('administrative_authorization_unavailable');
+      const endpoint = env('GOOGLE_SCRIPT_URL');
+      const report = await probeEmailProvider(endpoint,env('GOOGLE_SCRIPT_SECRET'),fetcher);
+      // Administrative comparison only; never expose the configured URL.
+      if (!endpoint) return report;
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+      return { ...report, provider_url_sha256: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('') };
+    },
     authenticate: async (authorization: string) => {
       const client = createClient(
         env("SUPABASE_URL") || "",
@@ -48,7 +68,10 @@ export function createEmailDependencies(
         }),
         signal: AbortSignal.timeout(15000),
       });
-      if (!response.ok) return false;
+      if (!response.ok) {
+        console.warn(JSON.stringify({event:'finance_email_delivery_failed',code:'provider_http_error',http_status:response.status}));
+        return false;
+      }
       const text = await response.text();
       let sent = true;
       try {
@@ -56,6 +79,7 @@ export function createEmailDependencies(
       } catch {
         sent = !text.includes('\"status\":\"error\"');
       }
+      if (!sent) console.warn(JSON.stringify({event:'finance_email_delivery_failed',code:'provider_rejected'}));
       try {
         const client = createClient(
           env("SUPABASE_URL") || "",

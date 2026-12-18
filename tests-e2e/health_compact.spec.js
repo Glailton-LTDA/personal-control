@@ -26,12 +26,15 @@ for (const width of [320, 768, 1440]) {
     const card = page.locator('.health-dose-card');
     await expect(card.getByText('Medicamento de exemplo')).toBeVisible();
     await expect(card.getByRole('button', { name: 'Encerrar', exact: true })).toBeHidden();
-    await expect(card.locator('progress')).toHaveCount(0);
+    await expect(card.getByRole('progressbar', { name: 'Progresso das doses tomadas' })).toHaveAttribute('max', '90');
+    await expect(card.locator('progress')).toHaveAttribute('value', '0');
     await card.locator('.health-dose-button').click();
     await expect(card.locator('.health-dose-button')).toHaveAttribute('aria-pressed', 'true');
+    await expect(card.locator('progress')).toHaveAttribute('value', '1');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await card.locator('.health-dose-button').click();
     await expect(card.locator('.health-dose-button')).toHaveAttribute('aria-pressed', 'false');
+    await expect(card.locator('progress')).toHaveAttribute('value', '0');
     expect(writes).toHaveLength(2);
     await card.locator('summary').click();
     await expect(card.getByRole('button', { name: 'Encerrar', exact: true })).toBeVisible();
