@@ -72,8 +72,9 @@ async function mockTreatments(page, theme) {
     total_predicted: 12,
     taken_total: taken ? 8 : 7,
     schedule: {
-      mode: "interval",
-      interval_minutes: 480,
+      mode: "daily_times",
+      local_times: [times.first, times.late, times.future],
+      local_start_date: day(-2),
       timezone,
       anchor_at: instant(day(-2), times.first),
       duration_kind: "finite",
@@ -95,7 +96,7 @@ async function mockTreatments(page, theme) {
       taken_total: 164,
       schedule: {
         mode: "daily_times",
-        local_times: ["06:30"],
+        local_times: [times.first],
         timezone,
         duration_kind: "continuous",
       },
