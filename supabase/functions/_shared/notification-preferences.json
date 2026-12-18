@@ -4,7 +4,8 @@
     "appointments": "push_appointments_enabled",
     "exams": "push_exams_enabled",
     "finance_transactions": "push_finance_transactions_enabled",
-    "finance_invoices": "push_finance_invoices_enabled"
+    "finance_invoices": "push_finance_invoices_enabled",
+    "cars": "push_cars_enabled"
   },
   "defaults": {
     "push_medications_enabled": true,
@@ -13,8 +14,15 @@
     "push_finance_transactions_enabled": true,
     "push_finance_invoices_enabled": true,
     "default_medication_reminder_minutes": 0,
-    "default_appointment_reminders": [1440, 120],
-    "default_exam_reminders": [1440, 120],
-    "finance_reminder_days": 3
+    "default_appointment_reminders": [
+      1440,
+      120
+    ],
+    "default_exam_reminders": [
+      1440,
+      120
+    ],
+    "finance_reminder_days": 3,
+    "push_cars_enabled": true
   }
 }

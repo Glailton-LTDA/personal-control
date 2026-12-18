@@ -11,6 +11,9 @@ export function createQueryServer() {
     const request = { table, operation: "select", filters: [], payload: null };
     const query = {};
     for (const method of [
+      "abortSignal",
+      "contains",
+      "not",
       "select",
       "order",
       "limit",

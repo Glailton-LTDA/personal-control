@@ -13,7 +13,7 @@ const equal = (actual: unknown, expected: unknown) => {
       `Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
     );
 };
-for(const mode of ['revoked','both-disabled','transactions-disabled','invoices-disabled','week','today-only','error']) Deno.test(
+for(const mode of ['revoked','both-disabled','transactions-disabled','invoices-disabled','week','today-only','error','cars-error','cars-cleanup-error']) Deno.test(
   `finance worker honors account settings and rechecks device consent: ${mode}`,
   async () => {
     Deno.env.set('CRON_SECRET', 'test-secret');
@@ -43,6 +43,9 @@ for(const mode of ['revoked','both-disabled','transactions-disabled','invoices-d
       const url = new URL(String(input));
       requests.push(url);
       let payload: unknown = [];
+      if ((mode === 'cars-error' && url.pathname.endsWith('/car_claim_reminders')) ||
+          (mode === 'cars-cleanup-error' && url.pathname.endsWith('/car_document_cleanup_candidates')))
+        return Promise.resolve(Response.json({message:'private car error'},{status:400}));
       if(url.pathname.endsWith('/notification_settings')) {
         if(mode==='error') return Promise.resolve(Response.json({message:'private error'},{status:400}));
         payload={push_finance_transactions_enabled:!['both-disabled','transactions-disabled'].includes(mode),push_finance_invoices_enabled:!['both-disabled','invoices-disabled'].includes(mode),finance_reminder_days:mode==='week'?7:mode==='today-only'?0:3};
@@ -95,7 +98,7 @@ for(const mode of ['revoked','both-disabled','transactions-disabled','invoices-d
       );
       if(mode==='error'){equal(response.status,500);equal(sent,0);equal(requests.filter(url=>url.pathname.endsWith('/mf_accounts')).length,0);return;}
       equal(response.status, 200);
-      const expected=['week','today-only','invoices-disabled'].includes(mode)?1:0;
+      const expected=['week','today-only','invoices-disabled','cars-error','cars-cleanup-error'].includes(mode)?1:0;
       equal(await response.json(), { success: true, sent: expected });
       equal(sent, expected);
       equal(requests.filter(url=>url.pathname.endsWith('/notification_settings')).length,1);

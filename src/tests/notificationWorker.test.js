@@ -55,3 +55,8 @@ it('retains shell lifecycle and only caches same-origin GET assets',async()=>{
  caches.match.mockResolvedValue(undefined);fetch.mockResolvedValue({ok:false});listeners.fetch({request:{method:'GET',url:origin+'/missing.js'},respondWith});expect(await wait).toEqual({ok:false});
  fetch.mockRejectedValueOnce(new Error('offline'));listeners.fetch({request:{method:'GET',url:origin+'/offline.js'},respondWith});expect(await wait).toBeUndefined();
 });
+it('opens a generic application reminder for a vehicle without granting medical actions',async()=>{
+ const [,options]=await send({type:'app-reminder',title:'Vehicle maintenance',url:'/cars/list?car=vehicle',notificationAction:health,actions:[{action:'take',title:'No'}]});
+ expect(options.actions).toEqual([]);expect(options.data.health).toBeNull();expect(options.data.url).toBe(origin+'/cars/list?car=vehicle');
+ await click(options.data);expect(worker.clients.openWindow).toHaveBeenCalledWith(origin+'/cars/list?car=vehicle');
+});

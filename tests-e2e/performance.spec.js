@@ -15,6 +15,8 @@ test.describe('PC-005 request budgets', { tag: '@responsive' }, () => {
           table: url.pathname.split('/').at(-1),
           method: request.method(),
           select: url.searchParams.get('select'),
+          owner: url.searchParams.get('user_id'),
+          limit: url.searchParams.get('limit'),
         });
       });
       await page.goto('/');
@@ -35,7 +37,13 @@ test.describe('PC-005 request budgets', { tag: '@responsive' }, () => {
             ).length
         )
         .toBe(2);
-      expect(requests, JSON.stringify(requests)).toHaveLength(5);
+      // One bounded, cached source was added to the existing global panel.
+      expect(requests, JSON.stringify(requests)).toHaveLength(6);
+      const carsFeed = requests.filter((r) => r.table === 'car_plan_status');
+      expect(carsFeed).toHaveLength(1);
+      expect(carsFeed[0].owner).toBe('eq.11111111-1111-4111-8111-111111111111');
+      expect(carsFeed[0].limit).toBe('51');
+      expect(carsFeed[0].select).not.toContain('*');
 
       requests.length = 0;
       await page.goto('/minhasfinancas/accounts');
@@ -61,7 +69,8 @@ test.describe('PC-005 request budgets', { tag: '@responsive' }, () => {
           (r) => r.table === 'mf_user_prefs' && r.method === 'GET'
         )
       ).toHaveLength(1);
-      expect(requests.length).toBeLessThanOrEqual(35);
+      expect(requests.filter((r) => r.table !== 'car_plan_status').length).toBeLessThanOrEqual(35);
+      expect(requests.filter((r) => r.table === 'car_plan_status')).toHaveLength(1);
       expect(
         requests
           .filter((r) => r.table === 'mf_saved_reports')
@@ -75,7 +84,8 @@ test.describe('PC-005 request budgets', { tag: '@responsive' }, () => {
       expect(
         requests.filter((r) => r.table === 'mf_saved_reports')
       ).toHaveLength(0);
-      expect(requests.length).toBeLessThanOrEqual(28);
+      expect(requests.filter((r) => r.table !== 'car_plan_status').length).toBeLessThanOrEqual(28);
+      expect(requests.filter((r) => r.table === 'car_plan_status')).toHaveLength(1);
 
       requests.length = 0;
       await page.goto('/cars/list');
@@ -85,10 +95,14 @@ test.describe('PC-005 request budgets', { tag: '@responsive' }, () => {
           .first()
       ).toBeVisible();
       await page.waitForLoadState('networkidle');
-      // React StrictMode mounts effects twice in the development server.
-      // Production is measured separately: one overview wave, not another after car selection.
-      expect(requests.filter((r) => r.table === 'cars')).toHaveLength(2);
-      expect(requests.filter((r) => r.table === 'car_shares')).toHaveLength(6);
+      // StrictMode can replay effects; the first request may be aborted before
+      // reaching the network. Neither selection nor rendering may add a wave.
+      for (const table of ['cars', 'car_shares']) {
+        const reads = requests.filter((r) => r.table === table);
+        expect(reads.length).toBeGreaterThan(0);
+        expect(reads.length).toBeLessThanOrEqual(2);
+        expect(reads.every((r) => r.limit === '201' && !r.select?.includes('*'))).toBe(true);
+      }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth)
       ).toBeLessThanOrEqual(width + 2);

@@ -817,7 +817,7 @@ export default function Dashboard({ user }) {
 
       {/* ── Contextual FAB ── */}
       <AnimatePresence>
-        {(activeRoute.module === 'finances' || (activeRoute.module === 'cars' && activeRoute.screen === 'list')) && (
+        {(activeRoute.module === 'finances') && (
           <Motion.button
             initial={{ scale: 0, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
@@ -827,11 +827,10 @@ export default function Dashboard({ user }) {
               if (activeRoute.module === 'finances') {
                 setEditingTransaction(null);
                 setModalOpen(true);
-              } else if (activeRoute.module === 'cars' && activeRoute.screen === 'list') {
-                window.dispatchEvent(new CustomEvent('open-add-car-modal'));
+
               }
             }}
-            title={activeRoute.module === 'finances' ? t('dashboard.new_transaction') : t('dashboard.new_car')}
+            title={t('dashboard.new_transaction')}
           >
             <Plus size={32} />
           </Motion.button>
