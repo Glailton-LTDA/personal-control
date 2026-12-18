@@ -33,6 +33,14 @@
 .car-care-vehicle-heading h2 {
   font-size: clamp(1.25rem, 3vw, 1.65rem);
 }
+.car-care-vehicle-heading {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.car-care-vehicle-heading > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
 .car-care-muted {
   color: var(--text-muted);
   font-size: 0.85rem;
@@ -212,6 +220,10 @@
 }
 .car-care-menu {
   position: relative;
+  flex: none;
+}
+.car-care-menu:not([open]) > div {
+  display: none;
 }
 .car-care-menu summary {
   padding: 0.6rem;

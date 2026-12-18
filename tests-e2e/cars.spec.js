@@ -231,6 +231,25 @@ for (const { width, theme } of [
       fullPage: true,
     });
   });
+test("keeps the vehicle action menu within a narrow viewport and hides closed actions", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await setup(page);
+  const menu = page.locator('.car-care-menu');
+  const actions = menu.locator('button');
+  for (const action of await actions.all()) {
+    expect(await action.boundingBox()).toBeNull();
+  }
+  await menu.locator('summary').click();
+  for (const action of await actions.all()) {
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await action.click({ trial: true });
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await menu.locator('summary').click();
+  for (const action of await actions.all()) {
+    expect(await action.boundingBox()).toBeNull();
+  }
+});
 test("keeps one-off services independent and opens manual/plan configuration on mobile", async ({
   page,
 }) => {

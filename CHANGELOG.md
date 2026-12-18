@@ -6,6 +6,7 @@
 - Histórico anterior preservado, edição com controle de concorrência, manuais e comprovantes em Storage privada.
 - Lembretes no sino global e na categoria de push dos Ajustes, reutilizando o worker e o cadastro de dispositivos existentes.
 - Resumo agregado no servidor, históricos paginados e correção da previsão para usar a data real do serviço.
+- Menu de ações do veículo contido na tela estreita, sem controles ocultos ocupando espaço fora da área visível.
 - Migração canônica `20261217022507_car_maintenance_plan.sql`; aplicar antes do frontend/workers.
 
 
