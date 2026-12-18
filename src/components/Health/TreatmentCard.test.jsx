@@ -295,7 +295,8 @@ describe("dose cards", () => {
     expect(screen.queryByText('health.today_doses')).not.toBeInTheDocument();
     expect(screen.queryByText('health.dose_card_hint')).not.toBeInTheDocument();
     expect(screen.queryByRole('button',{name:'health.treatment_finish'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '83');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('max', '90');
     fireEvent.click(screen.getByLabelText('health.more_actions'));
     fireEvent.click(screen.getByRole('button',{name:'health.view_treatment'}));
     expect(navigate).toHaveBeenCalledWith('health/medications/m1');

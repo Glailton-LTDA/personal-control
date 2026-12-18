@@ -27,14 +27,14 @@ for (const width of [320, 768, 1440]) {
     await page.getByRole('button',{name:'Encerrados',exact:true}).click();
     const card=page.locator('.health-dose-card').filter({hasText:'Tratamento de exemplo'});
     await expect(card.getByText('Período encerrado',{exact:true})).toBeVisible();
-    await expect(card.locator('progress')).toHaveCount(0);
+    await expect(card.locator('progress')).toHaveAttribute('value','83');
+    await expect(card.locator('progress')).toHaveAttribute('max','90');
     await expect(card.getByRole('button',{name:'Encerrar',exact:true})).toHaveCount(0);
     await expect(card.getByText('Doses de hoje',{exact:true})).toHaveCount(0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+2);
     await card.getByRole('button',{name:'Tratamento de exemplo',exact:true}).click();
     await page.getByRole('button',{name:'Histórico',exact:true}).click();
     await page.locator('.health-list').getByRole('button',{name:'Registrar dose tomada',exact:true}).click();
-    await page.getByRole('dialog').getByRole('button',{name:'Salvar',exact:true}).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect.poll(()=>writes.length).toBe(1);
     expect(writes[0]).toMatchObject({p_medication_id:'period-test',p_status:'taken',p_scheduled_at:'2026-11-23T08:00:00.000Z',p_expected_version:0});

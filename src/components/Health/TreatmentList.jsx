@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Search } from "lucide-react";
+import { Search, Pill, CalendarCheck, Clock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   useTreatmentList,
@@ -23,7 +23,7 @@ export default function TreatmentList({
   group = "active",
   overview = true,
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [search, setSearch] = useState("");
   const [statusGroup, setStatusGroup] = useState(group);
   const [page, setPage] = useState(0);
@@ -59,7 +59,9 @@ export default function TreatmentList({
               {t(
                 value === "all"
                   ? "health.all"
-                  : value === "finished" ? "health.treatment_status_closed" : `health.treatment_status_${value}`,
+                  : value === "finished"
+                    ? "health.treatment_status_closed"
+                    : `health.treatment_status_${value}`,
               )}
             </button>
           ))}
@@ -68,25 +70,69 @@ export default function TreatmentList({
       {overview &&
         (dashboard.isError ? (
           <HealthError query={dashboard} />
+        ) : dashboard.isLoading ? (
+          <HealthLoading />
         ) : (
-          <div className="health-day-summary glass-card health-card">
-            <strong>{t("health.taken_of_planned", { taken: stats?.today?.taken ?? 0, planned: stats?.today?.planned ?? 0 })}</strong>
-            <progress aria-label={t("health.today_doses")} value={stats?.today?.taken ?? 0} max={Math.max(stats?.today?.planned ?? 0, 1)} />
+          <div className="health-medication-overview">
+            <div className="health-overview-active">
+              <Pill aria-hidden="true" size={22} />
+              <div>
+                <span>{t("health.active_treatments")}</span>
+                <strong>{stats?.active_count ?? 0}</strong>
+                {Boolean(stats?.continuous_count) && (
+                  <small>
+                    {t("health.continuous_count", {
+                      count: stats.continuous_count,
+                    })}
+                  </small>
+                )}
+              </div>
+            </div>
+            <div className="health-overview-today">
+              <CalendarCheck aria-hidden="true" size={22} />
+              <div>
+                <span>{t("health.today_doses")}</span>
+                <strong>
+                  {t("health.today_progress", {
+                    taken: stats?.today?.taken ?? 0,
+                    planned: stats?.today?.planned ?? 0,
+                  })}
+                </strong>
+              </div>
+            </div>
+            <div className="health-overview-next">
+              <Clock aria-hidden="true" size={22} />
+              <div>
+                <span>{t("health.next_dose")}</span>
+                <strong>
+                  {stats?.next?.scheduled_at
+                    ? new Intl.DateTimeFormat(i18n.language, {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        timeZone: stats.timezone || deviceTimeZone() || "UTC",
+                      }).format(new Date(stats.next.scheduled_at))
+                    : t("health.no_date")}
+                </strong>
+                {stats?.next?.name && <small>{stats.next.name}</small>}
+              </div>
+            </div>
           </div>
         ))}
-      {overview && <label className="health-search-wrap">
-        <Search size={18} />
-        <input
-          aria-label={t("health.search")}
-          placeholder={t("health.search")}
-          maxLength={120}
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(0);
-          }}
-        />
-      </label>}
+      {overview && (
+        <label className="health-search-wrap">
+          <Search size={18} />
+          <input
+            aria-label={t("health.search")}
+            placeholder={t("health.search")}
+            maxLength={120}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(0);
+            }}
+          />
+        </label>
+      )}
       {query.isLoading ? (
         <HealthLoading />
       ) : query.isError ? (
@@ -94,7 +140,11 @@ export default function TreatmentList({
       ) : !rows.length ? (
         <HealthEmpty />
       ) : (
-        <div className="health-list">
+        <div
+          className={
+            overview ? "health-list health-medication-list" : "health-list"
+          }
+        >
           {rows.map((record) => (
             <TreatmentCard
               key={record.id}
