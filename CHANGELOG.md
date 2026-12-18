@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.17.0] - 2026-12-18
+
+- Guia médico: lista de medicamentos com progresso individual, resumo colorido e cards adaptados a celular, tablet e desktop.
+- Resumo do tratamento reorganizado, informações secundárias recolhidas e calendário com distinção entre dias completos, parciais, atrasados e sem doses.
+- Registro e desfazer de doses com um toque também nos detalhes, mantendo editor de correções, histórico e controle de concorrência.
+- Consultas existentes reaproveitadas, traduções PT/EN/ES e temas claro/escuro; nenhuma migration necessária.
+
 ## [2.16.0] - 2026-12-17
 
 - Meus Carros: plano individual por data/km, revisões com vários serviços, avulsos com recorrência opcional e comentários por item.

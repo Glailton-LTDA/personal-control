@@ -53,6 +53,7 @@ import {
   HealthReturnBadge,
 } from './HealthUI';
 import './HealthGuide.css';
+import './HealthTreatments.css';
 
 const ICONS = {
   today: Activity,

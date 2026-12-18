@@ -11,6 +11,12 @@ const slots = [{ scheduled_at: at, status: 'missed', record_version: 0 }, { sche
 const data = () => ({ medication: { id: 'm1', name: 'Synthetic', status: 'active', dose: '1 tablet', row_version: 4, timezone: 'America/Fortaleza', notes: 'Private note' }, schedule: { mode: 'interval', interval_minutes: 480, duration_kind: 'finite', duration_days: 7, timezone: 'America/Fortaleza', anchor_at: '2026-11-06T09:00:00Z', last_slot: '2026-11-13T01:00:00Z' }, stats: { total_predicted: 21, taken_total: 17, skipped_total: 1, overdue: 2, due_recent: 20, taken_due: 17 }, today: slots, next: [{ scheduled_at: '2026-11-13T01:00:00Z' }] });
 const query = value => ({ data: value, isSuccess: true, isLoading: false, isError: false, refetch: vi.fn() });
 let state, record, undo;
+const openCorrection = (index = 0) => {
+ fireEvent.click(screen.getByRole('button', { name: 'health.treatment_history' }));
+ const row = screen.getAllByRole('listitem')[index];
+ fireEvent.click(within(row).getByLabelText('health.more_actions'));
+ fireEvent.click(within(row).getByRole('button', { name: 'health.edit' }));
+};
 const setup = () => { const navigate = vi.fn(), onForm = vi.fn(); render(<TreatmentDetail userId="owner" medicationId="m1" navigate={navigate} onForm={onForm} />); return { navigate, onForm }; };
 beforeEach(() => {
  vi.clearAllMocks(); vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 10, 12, 17, 20)); vi.stubGlobal('confirm', vi.fn(() => true));
@@ -23,7 +29,7 @@ beforeEach(() => {
 describe('treatment detail actions and views', () => {
  it('opens a past unrecorded occurrence with immutable scheduled time and records local actual time', async () => {
   setup(); expect(screen.getByText('Synthetic')).toBeVisible();
-  fireEvent.click(screen.getAllByRole('button', { name: 'health.treatment_record_dose' })[0]);
+  openCorrection();
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).queryByLabelText('health.scheduled_at')).not.toBeInTheDocument();
   fireEvent.change(within(dialog).getByLabelText('health.taken_at'), { target: { value: '2026-11-12T14:20' } });
@@ -35,18 +41,18 @@ describe('treatment detail actions and views', () => {
  });
  it('keeps a failed dose modal open and can explicitly register skipped', async () => {
   record.mockRejectedValueOnce(new Error('version_conflict')); setup();
-  fireEvent.click(screen.getAllByRole('button', { name: 'health.treatment_record_dose' })[1]);
-  fireEvent.change(screen.getByLabelText('health.status'), { target: { value: 'skipped' } });
+  openCorrection();
+  fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('health.status'), { target: { value: 'skipped' } });
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'health.save' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('health.version_conflict');
   expect(record.mock.calls[0][0].options.takenAt).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'health.cancel' })); expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  });
  it('undoes taken or skipped with the server version and reports an error', async () => {
-  undo.mockRejectedValueOnce(new Error('version_conflict')); setup();
+  undo.mockRejectedValueOnce(new Error('version_conflict')); setup(); fireEvent.click(screen.getByRole('button', { name: 'health.treatment_history' }));
   fireEvent.click(screen.getByRole('button', { name: 'health.treatment_undo_dose' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('health.version_conflict');
-  expect(undo).toHaveBeenCalledWith({ medicationId: 'm1', scheduledAt: slots[1].scheduled_at, expectedVersion: 1 });
+  expect(undo).toHaveBeenCalledWith(expect.objectContaining({ medicationId: 'm1', scheduledAt: slots[1].scheduled_at, expectedVersion: 1, requestId: expect.any(String) })); expect(window.confirm).not.toHaveBeenCalled();
  });
  it('passes the full immutable schedule and owner links to edit', () => {
   const { navigate, onForm } = setup();
@@ -79,12 +85,12 @@ describe('treatment detail actions and views', () => {
   fireEvent.change(screen.getByLabelText('health.status'), { target:{ value:'skipped' } }); expect(hooks.useTreatmentHistory).toHaveBeenLastCalledWith('owner','m1',{ filter:'skipped',cursorAt:undefined },true);
  });
  it('restores private contextual attachments and the documents shortcut', () => {
-  setup(); fireEvent.click(screen.getAllByRole('button', { name:'health.documents' })[1]); expect(screen.getByTestId('private-documents')).toHaveTextContent('"field":"medication_id"');
+  setup(); fireEvent.click(screen.getByText('health.treatment_information')); fireEvent.click(screen.getAllByRole('button', { name:'health.documents' })[1]); expect(screen.getByTestId('private-documents')).toHaveTextContent('"field":"medication_id"');
  });
  it('has no finite progress or active actions on an ended continuous treatment', () => {
   const value=data(); value.medication.status='finished'; value.schedule.duration_kind='continuous'; value.schedule.mode='daily_times'; value.schedule.local_times=['08:00']; value.schedule.anchor_at=null; value.schedule.last_slot=null; value.today=[];value.next=[];value.stats={}; hooks.useTreatmentDetail.mockReturnValue(query(value));
   setup(); expect(screen.queryByRole('progressbar')).not.toBeInTheDocument(); expect(screen.queryByRole('button',{name:'health.treatment_finish'})).not.toBeInTheDocument();
-  expect(screen.getByRole('button',{name:'health.treatment_record_dose'})).toBeDisabled(); expect(screen.getByText('health.no_elapsed_doses')).toBeVisible();
+  expect(screen.queryByRole('button',{name:'health.treatment_record_dose'})).not.toBeInTheDocument(); fireEvent.click(screen.getByText('health.regularity')); expect(screen.getByText('health.no_elapsed_doses')).toBeVisible();
  });
  it.each(['loading','error','empty'])('handles %s detail without exposing stale data', mode => {
   hooks.useTreatmentDetail.mockReturnValue({data:mode==='empty'?null:data(),isLoading:mode==='loading',isError:mode==='error',refetch:vi.fn()});setup();
@@ -97,25 +103,26 @@ describe('treatment detail actions and views', () => {
  });
  it('selects a week day and cancels recording by Escape', () => {
   setup();fireEvent.click(screen.getByRole('button',{name:'Nov 12, 2026'})); expect(screen.getByText('November 2026')).toBeVisible();
-  fireEvent.click(screen.getAllByRole('button',{name:'health.treatment_record_dose',exact:true})[0]);fireEvent.keyDown(document,{key:'Escape'});expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  openCorrection();fireEvent.keyDown(document,{key:'Escape'});expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  });
 });
 
 it('defaults a historical dose to its planned snapshot rather than the current prescription', () => {
   const value = data(); value.medication.dose = '2 tablets';
   value.today = [{ ...slots[0], planned_amount: '1 tablet' }];
+  hooks.useTreatmentHistory.mockReturnValue(query({ rows: value.today, has_more: false }));
   hooks.useTreatmentDetail.mockReturnValue(query(value));
-  setup(); fireEvent.click(screen.getAllByRole('button', { name: 'health.treatment_record_dose' })[0]);
+  setup(); openCorrection();
   expect(within(screen.getByRole('dialog')).getByLabelText('health.amount')).toHaveValue('1 tablet');
 });
 
 it('identifies retrospective doses and translates the reason when correcting one', () => {
   const value = data();
   value.today = [{ ...slots[1], reason: 'retroactive_at_creation' }];
+  hooks.useTreatmentHistory.mockReturnValue(query({ rows: [slots[0], value.today[0]], has_more: false }));
   hooks.useTreatmentDetail.mockReturnValue(query(value));
   setup();
-  expect(screen.getByText('health.retroactive_dose_reason')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'health.edit' }));
+  openCorrection(1);
   expect(screen.getByLabelText('health.dose_reason')).toHaveValue('health.retroactive_dose_reason');
 });
 
@@ -129,7 +136,7 @@ it('keeps ended-period historical dose registration available without pause, res
  fireEvent.click(screen.getByRole('button',{name:'health.treatment_history'}));
  const buttons=screen.getAllByRole('button',{name:'health.treatment_record_dose'});
  fireEvent.click(buttons.find(button=>!button.disabled));
- fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'health.save'}));
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  await waitFor(()=>expect(record).toHaveBeenCalledWith(expect.objectContaining({scheduledAt:at,status:'taken'})));
  expect(state).not.toHaveBeenCalled();
 });
