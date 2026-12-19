@@ -65,21 +65,45 @@ async function setup(page, theme = "dark") {
     const body = route.request().postDataJSON(),
       p = body.p_payload;
     state.writes.push(body);
-    if (!state.services.some((s) => s.id === body.p_request_id))
-      state.services.push({
-        id: body.p_request_id,
-        car_id: "car",
-        entry_kind: p.kind,
-        description: p.description,
-        service_date: p.date,
-        km_at_service: p.km,
-        amount: p.amount,
-        notes: p.notes,
-        workshop: p.workshop,
-        service_items: p.items,
-        updated_at: "2026-12-15T12:00:00Z",
+    const existing = state.services.find((row) => row.id === body.p_request_id);
+    if (existing && p.edit && p.expected_updated_at !== existing.updated_at)
+      return route.fulfill({
+        status: 409,
+        json: { message: "request_conflict" },
       });
-    for (const item of p.items) {
+    const items = p.items.map((item) => ({
+      description: item.description,
+      notes: item.notes || "",
+      plan_id:
+        item.plan_id ||
+        (item.match_plan
+          ? state.plans.find(
+              (plan) =>
+                plan.enabled &&
+                plan.description.trim().toLowerCase() ===
+                  item.description.trim().toLowerCase(),
+            )?.id
+          : null) ||
+        null,
+    }));
+    const values = {
+      id: body.p_request_id,
+      car_id: car.id,
+      entry_kind: p.kind,
+      description: p.description,
+      service_date: p.date,
+      km_at_service: p.km,
+      amount: p.amount,
+      notes: p.notes,
+      workshop: p.workshop,
+      service_items: items,
+      updated_at: new Date(
+        Date.UTC(2026, 11, 15, 12, 0, state.writes.length),
+      ).toISOString(),
+    };
+    if (existing) Object.assign(existing, values);
+    else state.services.push(values);
+    for (const item of items) {
       const plan = state.plans.find((row) => row.id === item.plan_id);
       if (plan) {
         plan.next_km = p.km + plan.interval_km;
@@ -95,7 +119,9 @@ async function setup(page, theme = "dark") {
     const id = new URL(route.request().url()).searchParams.get("id")?.slice(3);
     if (id) state.detailCalls.push(id);
     return route.fulfill({
-      json: id ? state.services.find((row) => row.id === id) : state.services,
+      json: id
+        ? state.services.find((row) => row.id === id)
+        : state.services.filter((row) => row.entry_kind === "service"),
     });
   });
   await page.route("**/rest/v1/car_maintenance*", (route) => {
@@ -116,6 +142,66 @@ async function setup(page, theme = "dark") {
         .slice(offset, offset + limit),
     });
   });
+  await page.route(
+    "**/rest/v1/rpc/car_revision_service_candidates",
+    (route) => {
+      const body = route.request().postDataJSON();
+      const names =
+        body.p_source === "legacy"
+          ? state.legacy
+              .filter(
+                (row) =>
+                  row.km_milestone === body.p_km &&
+                  row.status === "DONE" &&
+                  row.description !== "Custo Total da Revisão",
+              )
+              .map((row) => row.description)
+          : state.services
+              .find((row) => row.id === body.p_service_id)
+              ?.service_items.map((item) => item.description) || [];
+      const rows = [...new Set(names)]
+        .sort()
+        .map((description) => ({ description }));
+      return route.fulfill({
+        json: rows.slice(body.p_page * 20, body.p_page * 20 + 21),
+      });
+    },
+  );
+  await page.route(
+    "**/rest/v1/rpc/car_legacy_revision_add_services",
+    (route) => {
+      const body = route.request().postDataJSON();
+      if (
+        body.p_items.some((item) =>
+          state.legacy.some(
+            (row) =>
+              row.km_milestone === body.p_km &&
+              row.description.trim().toLowerCase() ===
+                item.description.trim().toLowerCase() &&
+              row.id !== item.id,
+          ),
+        )
+      )
+        return route.fulfill({
+          status: 400,
+          json: { message: "duplicate_service" },
+        });
+      for (const item of body.p_items)
+        if (!state.legacy.some((row) => row.id === item.id))
+          state.legacy.push({
+            id: item.id,
+            car_id: car.id,
+            km_milestone: body.p_km,
+            description: item.description,
+            notes: item.notes,
+            service_date: body.p_date,
+            status: "DONE",
+            completed: true,
+            amount: 0,
+          });
+      return route.fulfill({ json: body.p_items.map((item) => item.id) });
+    },
+  );
   await page.route("**/rest/v1/rpc/car_revision_history", (route) => {
     const params = route.request().postDataJSON();
     state.historyCalls.push(params);
@@ -229,33 +315,17 @@ for (const { width, theme } of [
     test.setTimeout(60000);
     await page.setViewportSize({ width, height: 950 });
     const state = await setup(page, theme);
-    const oil = page
-      .locator(".car-care-plan-card")
-      .filter({ hasText: "Troca de óleo e filtro" });
-    await oil
-      .getByRole("button", { name: "Registrar serviço", exact: true })
+    await page
+      .getByRole("button", { name: "Registrar revisão", exact: true })
       .click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await expect(
-      dialog.getByRole("button", { name: "Salvar", exact: true }),
-    ).toBeInViewport();
-    await dialog.getByText("Detalhes e comentários", { exact: true }).click();
+    let dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel("Serviço", { exact: true })).toHaveCount(0);
     await dialog
-      .getByLabel("Observações deste serviço", { exact: true })
-      .fill("Óleo especificado no manual.");
-    await dialog
-      .getByLabel("Adicionar outro serviço", { exact: true })
-      .fill("Reparo do vidro");
-    await dialog
-      .getByRole("button", { name: "Criar “Reparo do vidro”" })
-      .click();
-    await dialog
-      .getByLabel("Data do serviço", { exact: true })
+      .getByLabel("Data da revisão", { exact: true })
       .fill("2026-12-15");
     await dialog.getByLabel("Quilometragem", { exact: true }).fill("48600");
     await dialog
-      .getByLabel("Valor total do serviço (BRL)", { exact: true })
+      .getByLabel("Valor total da revisão (BRL)", { exact: true })
       .fill("650,00");
     await dialog
       .getByLabel("Observação geral", { exact: true })
@@ -265,57 +335,79 @@ for (const { width, theme } of [
       mimeType: "application/pdf",
       buffer: Buffer.from("%PDF-1.7 synthetic"),
     });
-    await expect(dialog.getByText("nota-fiscal.pdf")).toBeVisible();
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
-    ).toBe(true);
-    const sizing = await dialog.evaluate((el) => ({
-      client: el.clientWidth,
-      scroll: el.scrollWidth,
-      children: [...el.querySelectorAll("*")]
-        .map((child) => ({
-          tag: child.tagName,
-          cls: child.className,
-          left: child.getBoundingClientRect().left,
-          right: child.getBoundingClientRect().right,
-          width: child.getBoundingClientRect().width,
-        }))
-        .filter((child) => child.right > el.getBoundingClientRect().right - 1),
-    }));
-    expect(sizing.scroll, JSON.stringify(sizing)).toBeLessThanOrEqual(
-      sizing.client,
-    );
-    await page.screenshot({ path: `/tmp/car-revision-${width}-${theme}.png` });
-    const save = dialog.getByRole("button", { name: "Salvar", exact: true });
-    await expect(save).toBeVisible();
-    await save.click();
     await expect(
-      page.getByRole("status").filter({ hasText: "Serviço registrado." }),
+      dialog.getByRole("button", { name: "Salvar", exact: true }),
+    ).toBeInViewport();
+    await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+    const detail = page.locator(".car-revision-detail");
+    await expect(
+      detail.getByText(/Esta revisão ainda não tem serviços/),
     ).toBeVisible();
-    expect(state.writes).toHaveLength(1);
-    expect(state.writes[0].p_payload.items).toHaveLength(2);
-    expect(state.writes[0].p_payload.amount).toBe("650.00");
+    expect(state.services).toHaveLength(1);
+    expect(state.services[0].service_items).toHaveLength(0);
+    expect(state.plans[0].next_km).toBe(50000);
+    const revisionId = state.services[0].id;
+    await detail
+      .getByRole("button", { name: "Adicionar serviço", exact: true })
+      .click();
+    dialog = page.getByRole("dialog");
+    await dialog
+      .getByLabel("Serviço", { exact: true })
+      .fill("Troca de óleo e filtro");
+    await dialog
+      .getByLabel("Observações deste serviço", { exact: true })
+      .fill("Óleo especificado no manual.");
+    await expect(
+      dialog.getByRole("button", { name: "Salvar", exact: true }),
+    ).toBeInViewport();
+    await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(
+      detail.getByText("Óleo especificado no manual."),
+    ).toBeVisible();
+    await detail
+      .getByRole("button", { name: "Adicionar serviço", exact: true })
+      .click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Serviço", { exact: true }).fill("Reparo do vidro");
+    await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(
+      detail.getByText("Reparo do vidro", { exact: true }),
+    ).toBeVisible();
+    expect(state.services).toHaveLength(1);
+    expect(state.services[0]).toMatchObject({
+      id: revisionId,
+      amount: "650.00",
+      service_date: "2026-12-15",
+    });
+    expect(state.services[0].service_items).toHaveLength(2);
+    expect(
+      state.writes.every((write) => write.p_request_id === revisionId),
+    ).toBe(true);
     expect(state.plans[0].next_km).toBe(58600);
     expect(state.plans[1].next_km).toBe(60000);
+    await expect(detail.getByText("nota-fiscal.pdf")).toBeVisible();
+    await expect(detail.getByText("Garantia de 90 dias.")).toBeVisible();
     expect(state.documents[0]).toMatchObject({
       ready: true,
       kind: "receipt",
-      service_id: state.services[0].id,
+      service_id: revisionId,
     });
-    await page.getByRole("button", { name: "Serviços", exact: true }).click();
-    await expect(
-      page.getByRole("heading", { name: "Histórico de serviços" }),
-    ).toBeVisible();
-    await page.locator(".car-care-history summary").click();
-    await expect(page.getByText("Óleo especificado no manual.")).toBeVisible();
-    await expect(page.getByText("Garantia de 90 dias.")).toBeVisible();
-    await expect(page.getByText("nota-fiscal.pdf")).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
     await page.screenshot({
-      path: `/tmp/car-care-${width}-${theme}.png`,
+      path: `/workspace/artifacts/car-revision-services-2.18/revision-${width}-${theme}.png`,
       fullPage: true,
     });
+    await page.locator(".car-section-tabs").getByRole("button", { name: "Avulsos", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Serviços avulsos", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Nenhum registro neste histórico."),
+    ).toBeVisible();
   });
 test("keeps the vehicle action menu within a narrow viewport and hides closed actions", async ({
   page,
@@ -494,7 +586,7 @@ for (const { width, theme } of [
       .click();
     await page
       .getByLabel("Buscar serviço ou revisão", { exact: true })
-      .fill("Troca");
+      .fill("óleo");
     expect(state.historyCalls).toHaveLength(1);
     await page.getByRole("button", { name: "Buscar", exact: true }).click();
     await expect(page.locator(".car-revision-card")).toHaveCount(1);
@@ -517,3 +609,201 @@ for (const { width, theme } of [
       ),
     ).toBe(true);
   });
+
+for (const width of [390, 1024])
+  test(`selects previous services into the chosen revision without copying its old data at ${width}px`, async ({
+    page,
+  }) => {
+    test.setTimeout(60000);
+    await page.setViewportSize({ width, height: 950 });
+    const state = await setup(page);
+    state.legacy = [
+      {
+        id: "old-oil",
+        car_id: "car",
+        km_milestone: 40000,
+        description: "Troca de óleo e filtro",
+        status: "DONE",
+        service_date: "2026-01-01",
+        notes: "Comentário antigo que não deve ser copiado.",
+        amount: 999,
+      },
+      {
+        id: "old-air",
+        car_id: "car",
+        km_milestone: 40000,
+        description: "Filtro de ar",
+        status: "DONE",
+        service_date: "2026-01-01",
+        notes: "Outra observação antiga.",
+        amount: 333,
+      },
+      {
+        id: "old-brake",
+        car_id: "car",
+        km_milestone: 40000,
+        description: "Fluido de freio",
+        status: "DONE",
+        service_date: "2026-01-01",
+        amount: 444,
+      },
+      {
+        id: "old-pending",
+        car_id: "car",
+        km_milestone: 40000,
+        description: "Serviço pendente",
+        status: "PENDING",
+        service_date: "2026-01-01",
+      },
+    ];
+    await page
+      .getByRole("button", { name: "Registrar revisão", exact: true })
+      .click();
+    let dialog = page.getByRole("dialog");
+    await dialog
+      .getByLabel("Data da revisão", { exact: true })
+      .fill("2026-12-15");
+    await dialog.getByLabel("Quilometragem", { exact: true }).fill("60000");
+    await dialog
+      .getByLabel("Valor total da revisão (BRL)", { exact: true })
+      .fill("850,10");
+    await dialog
+      .getByLabel("Observação geral", { exact: true })
+      .fill("Comentário atual da revisão.");
+    await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+    const detail = page.locator(".car-revision-detail");
+    await expect(
+      detail.getByText(/Esta revisão ainda não tem serviços/),
+    ).toBeVisible();
+    const parentId = state.services[0].id;
+    await detail
+      .getByRole("button", { name: "Copiar de outra revisão", exact: true })
+      .click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /Revisão de 40.000 km/ }).click();
+    await expect(
+      dialog.getByLabel("Troca de óleo e filtro", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByLabel("Serviço pendente", { exact: true }),
+    ).toHaveCount(0);
+    await dialog.getByLabel("Troca de óleo e filtro", { exact: true }).check();
+    await dialog.getByLabel("Filtro de ar", { exact: true }).check();
+    await expect(
+      dialog.getByRole("button", {
+        name: "Adicionar selecionados",
+        exact: true,
+      }),
+    ).toBeInViewport();
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await page.screenshot({
+      path: `/workspace/artifacts/car-revision-services-2.18/copy-${width}.png`,
+      fullPage: true,
+    });
+    await dialog
+      .getByRole("button", { name: "Adicionar selecionados", exact: true })
+      .click();
+    await expect(
+      detail.getByText("Troca de óleo e filtro", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      detail.getByText("Filtro de ar", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      detail.getByText("Fluido de freio", { exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      detail.getByText("Comentário antigo que não deve ser copiado."),
+    ).toHaveCount(0);
+    await expect(
+      detail.getByText("Comentário atual da revisão."),
+    ).toBeVisible();
+    expect(state.services).toHaveLength(1);
+    expect(state.services[0]).toMatchObject({
+      id: parentId,
+      amount: "850.10",
+      service_date: "2026-12-15",
+    });
+    expect(
+      state.services[0].service_items.map((item) => item.description).sort(),
+    ).toEqual(["Filtro de ar", "Troca de óleo e filtro"]);
+    expect(
+      state.services[0].service_items.every((item) => item.notes === ""),
+    ).toBe(true);
+    expect(state.legacy[0].notes).toBe(
+      "Comentário antigo que não deve ser copiado.",
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
+test("adds and records services inside an old revision without creating a new visit", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({ width: 390, height: 950 });
+  const state = await setup(page);
+  state.legacy = [
+    {
+      id: "wash",
+      description: "Lavagem",
+      km_milestone: 60000,
+      service_date: "2026-12-15",
+      status: "DONE",
+      notes: "Comentário preservado.",
+    },
+    {
+      id: "pending",
+      description: "Troca de óleo",
+      km_milestone: 60000,
+      service_date: null,
+      status: "PENDING",
+      notes: "Óleo recomendado no manual.",
+    },
+  ];
+  await page.getByRole("button", { name: "Revisões", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Ver detalhes: Revisão de 60.000 km",
+      exact: true,
+    })
+    .click();
+  const detail = page.locator(".car-revision-detail");
+  await detail
+    .getByRole("button", { name: "Adicionar serviço", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Serviço", { exact: true }).fill("Alinhamento");
+  await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(detail.getByText("Alinhamento", { exact: true })).toBeVisible();
+  expect(state.services).toHaveLength(0);
+  expect(state.legacy.filter((row) => row.km_milestone === 60000)).toHaveLength(
+    3,
+  );
+  await detail
+    .getByRole("button", {
+      name: "Registrar serviço: Troca de óleo",
+      exact: true,
+    })
+    .click();
+  const item = detail
+    .locator(".car-revision-item")
+    .filter({ hasText: "Óleo recomendado no manual." });
+  await item.getByLabel("Data do serviço", { exact: true }).fill("2026-12-15");
+  await item.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(item.getByText("Concluída", { exact: true })).toBeVisible();
+  expect(state.legacy.find((row) => row.id === "pending")).toMatchObject({
+    status: "DONE",
+    completed: true,
+    service_date: "2026-12-15",
+    notes: "Óleo recomendado no manual.",
+  });
+  expect(state.services).toHaveLength(0);
+  expect(state.legacy.find((row) => row.id === "wash").notes).toBe(
+    "Comentário preservado.",
+  );
+});

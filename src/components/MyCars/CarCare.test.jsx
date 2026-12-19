@@ -98,7 +98,7 @@ beforeEach(() => {
     current_km: 48600,
     manuals: [],
   });
-  api.listCarServices.mockResolvedValue({ rows: [entry], hasMore: false });
+  api.listCarServices.mockResolvedValue({ rows: [{...entry,entry_kind:"service"}], hasMore: false });
   api.listCarDocuments.mockResolvedValue({ rows: [], hasMore: false });
   api.carDocumentUrl.mockResolvedValue("https://example.test/signed");
   api.listCarPreviousNotes.mockResolvedValue([
@@ -509,7 +509,7 @@ it("shows plan dates, mileage-only and source information without claiming unkno
 });
 it("loads history documents only when details are opened, supports pagination and edits", async () => {
   api.listCarServices
-    .mockResolvedValueOnce({ rows: [entry], hasMore: true })
+    .mockResolvedValueOnce({ rows: [{...entry,entry_kind:"service"}], hasMore: true })
     .mockResolvedValueOnce({ rows: [], hasMore: false });
   const { container } = mount(
     <CarServiceHistory user={{ id: "owner" }} car={car} canWrite />,
@@ -530,6 +530,7 @@ it("loads history documents only when details are opened, supports pagination an
   fireEvent.click(screen.getByText("carCare.previous"));
   await screen.findByText("Synthetic visit");
   fireEvent.click(screen.getByText("carCare.edit_service"));
+  await screen.findByLabelText("carCare.general_notes");
   fill("carCare.general_notes", "Edited history note");
   fireEvent.click(screen.getByText("carCare.save_service"));
   await waitFor(() =>

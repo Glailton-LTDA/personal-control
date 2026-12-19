@@ -41,7 +41,7 @@ async function denied(work) {
     expect(r?.rows || []).toEqual([]);
   } catch (e) {
     expect(e.message).toMatch(
-      /auth|permission|row-level|immutable|invalid|conflict|violates|foreign|check|unique|limit/i,
+      /auth|permission|row-level|immutable|invalid|conflict|violates|foreign|check|unique|limit|duplicate/i,
     );
   } finally {
     await pg.exec("rollback to savepoint denial;");
@@ -88,6 +88,11 @@ beforeAll(async () => {
   await pg.exec(
     read(
       "../../supabase/migrations/20261219005126_car_revision_grouped_history.sql",
+    ),
+  );
+  await pg.exec(
+    read(
+      "../../supabase/migrations/20261219114529_car_revision_services_workflow.sql",
     ),
   );
 }, 60000);
@@ -712,4 +717,339 @@ it("rejects invalid history filters and exposes only an invoker function to auth
     .map((x) => x["QUERY PLAN"])
     .join("\n");
   expect(plan).toMatch(/Index|Bitmap/);
+});
+
+const candidates = async (source, id = null, km = null, page = 0, car = CAR) =>
+  (
+    await pg.query(
+      "select description from public.car_revision_service_candidates($1,$2,$3,$4,$5)",
+      [car, source, id, km, page],
+    )
+  ).rows;
+const addLegacy = async (items, km = 60000, date = "2026-12-15", car = CAR) =>
+  pg.query(
+    "select public.car_legacy_revision_add_services($1,$2,$3,$4::jsonb) ids",
+    [car, km, date, JSON.stringify(items)],
+  );
+const freshItems = [
+  {
+    id: "60000000-0000-4000-8000-000000000001",
+    description: "Brake fluid",
+    notes: "",
+  },
+  {
+    id: "60000000-0000-4000-8000-000000000002",
+    description: "Cabin filter",
+    notes: "Current note",
+  },
+];
+it("creates one empty revision and appends performed services to that same parent without changing its total or date", async () => {
+  await save(payload({ items: [], amount: "850.10" }));
+  expect((await history())[0]).toMatchObject({
+    service_id: SERVICE,
+    item_count: 0,
+    done_count: 0,
+    preview: [],
+    total_amount: "850.10",
+  });
+  expect(
+    (
+      await pg.query(
+        "select next_km,last_service_date::text from public.car_plan_status where id=$1",
+        [PLAN],
+      )
+    ).rows[0],
+  ).toEqual({ next_km: 50000, last_service_date: "2026-01-10" });
+  const stamp = (
+    await pg.query(
+      "select updated_at::text from public.car_services where id=$1",
+      [SERVICE],
+    )
+  ).rows[0].updated_at;
+  const p = payload({
+    amount: "850.10",
+    items: [
+      { description: "Oil", notes: "Current oil", match_plan: true },
+      { description: "Unplanned wash", notes: "" },
+    ],
+    edit: true,
+    expected_updated_at: stamp,
+  });
+  await save(p);
+  await save(p);
+  const row = (
+    await pg.query(
+      "select id,amount::text,service_date::text,service_items from public.car_services where car_id=$1",
+      [CAR],
+    )
+  ).rows;
+  expect(row).toHaveLength(1);
+  expect(row[0]).toMatchObject({
+    id: SERVICE,
+    amount: "850.10",
+    service_date: "2026-12-15",
+  });
+  expect(row[0].service_items).toEqual([
+    { plan_id: PLAN, description: "Oil", notes: "Current oil" },
+    { plan_id: null, description: "Unplanned wash", notes: "" },
+  ]);
+  expect(
+    (
+      await pg.query(
+        "select next_km,last_service_date::text from public.car_plan_status where id=$1",
+        [PLAN],
+      )
+    ).rows[0],
+  ).toEqual({ next_km: 58600, last_service_date: "2026-12-15" });
+  expect((await history())[0].item_count).toBe(2);
+  await denied(() =>
+    save(
+      payload({ kind: "service", items: [] }),
+      "40000000-0000-4000-8000-000000000007",
+    ),
+  );
+});
+it("matches only active existing plans when asked and never creates or links a one-off implicitly", async () => {
+  await save(payload({ items: [{ description: "Oil", notes: "" }] }));
+  expect(
+    (
+      await pg.query(
+        "select service_items from public.car_services where id=$1",
+        [SERVICE],
+      )
+    ).rows[0].service_items[0].plan_id,
+  ).toBeNull();
+  await pg.query("update public.car_plan_items set enabled=false where id=$1", [
+    PLAN,
+  ]);
+  await save(
+    payload({
+      items: [
+        { description: "Oil", match_plan: true },
+        { description: "Not a plan", match_plan: true },
+      ],
+    }),
+    "40000000-0000-4000-8000-000000000004",
+  );
+  expect(
+    (
+      await pg.query(
+        "select service_items from public.car_services where id=$1",
+        ["40000000-0000-4000-8000-000000000004"],
+      )
+    ).rows[0].service_items.every((x) => x.plan_id === null),
+  ).toBe(true);
+  expect(
+    (
+      await pg.query("select id from public.car_plan_items where car_id=$1", [
+        CAR,
+      ])
+    ).rows,
+  ).toHaveLength(2);
+});
+it("offers only names of performed services for copying, without old values, dates or comments", async () => {
+  await legacyRows(3, 40000, "2026-01-01");
+  await pg.query(
+    "insert into public.car_maintenance(car_id,description,km_milestone,status,completed,amount,notes) values($1,'Ignored',40000,'SKIPPED',false,100,'Private old note'),($1,'Custo Total da Revisão',40000,'DONE',true,900,'Total note'),($1,'Fallback',40000,null,true,22,'Old fallback note')",
+    [CAR],
+  );
+  await pg.query("insert into public.car_maintenance(car_id,description,km_milestone,status,completed) values($1,' fallback ',40000,'DONE',true),($1,' custo total da revisão ',40000,'DONE',true)",[CAR]);
+  expect(await candidates("legacy", null, 40000)).toEqual([
+    { description: "Fallback" },
+    { description: "Synthetic service 1" },
+  ]);
+  await save(
+    payload({
+      items: [
+        { description: "Oil", notes: "Old note" },
+        { description: "Brake", notes: "Old brake" },
+      ],
+      date: "2026-01-01",
+      amount: "999.99",
+    }),
+  );
+  expect(await candidates("service", SERVICE)).toEqual([
+    { description: "Brake" },
+    { description: "Oil" },
+  ]);
+  expect(await candidates("service", SERVICE, null, 1)).toEqual([]);
+});
+it("paginates performed legacy names without downloading the history or including pending services", async () => {
+  await legacyRows(45, 40000);
+  await pg.query(
+    "update public.car_maintenance set status='DONE',completed=true where car_id=$1",
+    [CAR],
+  );
+  const first = await candidates("legacy", null, 40000),
+    second = await candidates("legacy", null, 40000, 1),
+    third = await candidates("legacy", null, 40000, 2);
+  expect(first).toHaveLength(21);
+  expect(second).toHaveLength(21);
+  expect(third).toHaveLength(5);
+  expect(
+    new Set(
+      [...first.slice(0, 20), ...second.slice(0, 20), ...third].map(
+        (r) => r.description,
+      ),
+    ).size,
+  ).toBe(45);
+});
+it("adds a selected batch inside the existing old revision atomically and retries without duplicates", async () => {
+  await legacyRows(2);
+  const before = (
+    await pg.query(
+      "select id,description,notes,status,service_date::text,amount::text from public.car_maintenance where car_id=$1 order by id",
+      [CAR],
+    )
+  ).rows;
+  await addLegacy(freshItems);
+  await addLegacy(freshItems);
+  expect(
+    (
+      await pg.query("select id from public.car_maintenance where car_id=$1", [
+        CAR,
+      ])
+    ).rows,
+  ).toHaveLength(4);
+  const rows = (
+    await pg.query(
+      "select id,description,notes,status,completed,amount::text,service_date::text from public.car_maintenance where id=any($1::uuid[]) order by id",
+      [freshItems.map((x) => x.id)],
+    )
+  ).rows;
+  expect(rows[0]).toMatchObject({
+    description: "Brake fluid",
+    notes: null,
+    status: "DONE",
+    completed: true,
+    amount: "0.00",
+    service_date: "2026-12-15",
+  });
+  expect(rows[1]).toMatchObject({
+    description: "Cabin filter",
+    notes: "Current note",
+  });
+  expect(
+    (
+      await pg.query(
+        "select id,description,notes,status,service_date::text,amount::text from public.car_maintenance where car_id=$1 and not(id=any($2::uuid[])) order by id",
+        [CAR, freshItems.map((x) => x.id)],
+      )
+    ).rows,
+  ).toEqual(before);
+  expect((await history())[0]).toMatchObject({
+    km: 60000,
+    item_count: 4,
+    done_count: 3,
+    pending_count: 1,
+  });
+  await pg.query("update public.cars set current_km=50000 where id=$1", [CAR]);
+  await addLegacy(freshItems);
+  expect(
+    (await pg.query("select current_km from public.cars where id=$1", [CAR]))
+      .rows[0].current_km,
+  ).toBe(50000);
+});
+it("rejects duplicates, conflicting retries, nonexistent legacy revisions and invalid batches without partial writes", async () => {
+  await legacyRows(2);
+  await denied(() =>
+    addLegacy([
+      freshItems[0],
+      { ...freshItems[1], description: "  SYNTHETIC SERVICE 1  " },
+    ]),
+  );
+  expect(
+    (
+      await pg.query("select id from public.car_maintenance where car_id=$1", [
+        CAR,
+      ])
+    ).rows,
+  ).toHaveLength(2);
+  await addLegacy([freshItems[0]]);
+  await denied(() => addLegacy([{ ...freshItems[0], notes: "Changed retry" }]));
+  await denied(() => addLegacy(freshItems, 99000));
+  for (const batch of [
+    [],
+    [{}],
+    [{ ...freshItems[1], description: "Custo Total da Revisão" }],
+    [{ ...freshItems[1], notes: "x".repeat(4001) }],
+    [
+      freshItems[1],
+      { ...freshItems[0], description: freshItems[1].description },
+    ],
+    Array.from({ length: 31 }, () => freshItems[1]),
+  ])
+    await denied(() => addLegacy(batch));
+  await denied(() => addLegacy(freshItems, 60000, "2201-01-01"));
+  expect(
+    (
+      await pg.query("select id from public.car_maintenance where car_id=$1", [
+        CAR,
+      ])
+    ).rows,
+  ).toHaveLength(3);
+});
+it("authorizes candidate reads separately from writes and keeps both functions invoker-only with no anon access", async () => {
+  await legacyRows(2);
+  await save();
+  await actor(B);
+  await denied(() => candidates("legacy", null, 60000));
+  await denied(() => addLegacy(freshItems));
+  await actor(A);
+  await pg.query(
+    "insert into public.car_shares(car_id,shared_by,shared_with_email,permission,status) values($1,$2,'b@example.test','READ','ACCEPTED')",
+    [CAR, A],
+  );
+  await actor(B);
+  expect(await candidates("service", SERVICE)).toEqual([
+    { description: "Oil" },
+  ]);
+  await denied(() => addLegacy(freshItems));
+  await actor(A);
+  await pg.query(
+    "update public.car_shares set permission='WRITE' where car_id=$1",
+    [CAR],
+  );
+  await actor(B);
+  await addLegacy(freshItems);
+  await actor(A);
+  await pg.query("delete from public.car_shares where car_id=$1", [CAR]);
+  await actor(B);
+  await denied(() => candidates("service", SERVICE));
+  await pg.exec("reset role;set role anon;set request.jwt.claim.sub='';");
+  await denied(() => candidates("legacy", null, 60000));
+  await denied(() => addLegacy(freshItems));
+  await admin();
+  expect(
+    (
+      await pg.query(
+        "select proname,prosecdef,has_function_privilege('anon',oid,'EXECUTE') anon_execute from pg_proc where proname in ('car_revision_service_candidates','car_legacy_revision_add_services') order by proname",
+      )
+    ).rows,
+  ).toEqual([
+    {
+      proname: "car_legacy_revision_add_services",
+      prosecdef: false,
+      anon_execute: false,
+    },
+    {
+      proname: "car_revision_service_candidates",
+      prosecdef: false,
+      anon_execute: false,
+    },
+  ]);
+});
+it("does not expose revisions belonging to another car through the source selector and validates paging", async () => {
+  await save();
+  for (const args of [
+    ["wrong", null, null, 0],
+    ["legacy", null, null, 0],
+    ["legacy", null, -1, 0],
+    ["service", SERVICE, null, -1],
+    ["service", SERVICE, null, 100001],
+    ["service", null, null, 0],
+  ])
+    await denied(() => candidates(...args));
+  await actor(B);
+  await denied(() => candidates("service", SERVICE, null, 0, OTHER));
 });

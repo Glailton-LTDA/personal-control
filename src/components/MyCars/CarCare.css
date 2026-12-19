@@ -580,3 +580,36 @@
 .car-revision-item-heading > button {
   margin-inline-start: auto;
 }
+.car-revision-copy-source {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: start;
+}
+.car-revision-copy-choice {
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  padding: 0.65rem;
+}
+.car-revision-copy-choice small {
+  display: block;
+  color: var(--text-muted);
+}
+.car-revision-service-actions {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-card);
+  padding-block: 0.4rem;
+}
+.car-revisions > .car-care-row:first-child {
+  flex-wrap: wrap;
+}
+@media (max-width: 1099px) {
+  .car-revisions-selected > .car-care-row:first-child,
+  .car-revisions-selected > .car-revision-search,
+  .car-revisions-selected > .car-revision-filters {
+    display: none;
+  }
+}

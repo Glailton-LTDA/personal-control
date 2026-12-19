@@ -64,10 +64,14 @@ export function carManualUrl(value) {
   }
   throw new Error("carCare.invalid_url");
 }
-export function carServicePayload(form, items) {
+export function carServicePayload(
+  form,
+  items,
+  { allowEmptyRevision = false } = {},
+) {
   const selected = items.filter((item) => item.selected);
   if (
-    !selected.length ||
+    (!selected.length && !(allowEmptyRevision && form.kind === "revision")) ||
     selected.length > 30 ||
     new Set(selected.map((item) => item.description.trim().toLocaleLowerCase()))
       .size !== selected.length
@@ -100,6 +104,7 @@ export function carServicePayload(form, items) {
         notes: (item.notes || "").trim(),
         plan_id: item.plan_id || null,
       };
+      if (item.match_plan === true) result.match_plan = true;
       if (item.include_plan && !result.plan_id) {
         const km = item.interval_km
           ? carInteger(item.interval_km, 1000000, 1)
@@ -189,9 +194,39 @@ export function carPlanState(plan, today = carToday()) {
 }
 export function carErrorKey(error) {
   return typeof error?.message === "string" &&
-    /^carCare\.(invalid_history_filter|invalid_number|invalid_amount|invalid_url|choose_services|invalid_date|invalid_text|interval_required|plan_limit|file_invalid|file_large|attachment_retry|auth_required|conflict)$/.test(
+    /^carCare\.(duplicate_service|revision_limit|invalid_history_filter|invalid_number|invalid_amount|invalid_url|choose_services|invalid_date|invalid_text|interval_required|plan_limit|file_invalid|file_large|attachment_retry|auth_required|conflict)$/.test(
       error.message,
     )
     ? error.message
     : "carCare.error";
+}
+
+// View model for one saved parent, including newly-created revisions without services.
+export function carRevisionSummary(row, fallback = {}) {
+  const kind = row.entry_kind || fallback.kind || "revision";
+  const items = row.service_items || [];
+  const count = kind === "revision" ? items.length : Math.max(items.length, 1);
+  return {
+    ...fallback,
+    group_key: `service:${row.id}`,
+    source: "service",
+    service_id: row.id,
+    km: row.km_at_service ?? fallback.km,
+    kind,
+    description: row.description,
+    service_date: row.service_date ?? fallback.service_date,
+    first_date: row.service_date ?? fallback.first_date,
+    workshop: row.workshop || null,
+    total_amount: String(row.amount ?? fallback.total_amount ?? 0),
+    item_count: count,
+    done_count: count,
+    pending_count: 0,
+    skipped_count: 0,
+    preview: items.length
+      ? items.slice(0, 3).map((item) => item.description)
+      : kind === "service"
+        ? [row.description]
+        : [],
+    has_notes: Boolean(row.notes || items.some((item) => item.notes)),
+  };
 }
