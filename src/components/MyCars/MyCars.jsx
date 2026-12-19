@@ -34,7 +34,7 @@ import CarSharesManager from "./CarSharesManager";
 import { useQueryClient } from "@tanstack/react-query";
 import CarMaintenancePanel from "./CarMaintenancePanel";
 import CarServiceHistory from "./CarServiceHistory";
-import CarLegacyHistory from "./CarLegacyHistory";
+import CarRevisionHistory from "./CarRevisionHistory";
 import { carQueryKey } from "../../hooks/useCarMaintenance";
 
 const CAR_FIELDS =
@@ -775,7 +775,15 @@ function MyCarsAuthenticated({ user, refreshKey, mode = "list" }) {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.3, ease: "easeOut" }}
             >
-              {activeSubTab === "services" ? (
+              {activeSubTab === "revision" ? (
+                <CarRevisionHistory
+                  key={`${user.id}-${selectedCar.id}`}
+                  user={user}
+                  car={selectedCar}
+                  templates={serviceTemplates}
+                  canWrite={selectedCar.user_id === user.id || selectedCar._canWrite}
+                />
+              ) : activeSubTab === "services" ? (
                 <CarServiceHistory
                   key={selectedCar.id}
                   user={user}
@@ -788,7 +796,7 @@ function MyCarsAuthenticated({ user, refreshKey, mode = "list" }) {
                 <>
                   <CarMaintenancePanel
                     key={`${selectedCar.id}-${activeSubTab}`}
-                    view={activeSubTab === "revision" ? "revision" : "summary"}
+                    view="summary"
                     user={user}
                     car={selectedCar}
                     cars={[...cars, ...sharedCars].filter(
@@ -817,16 +825,6 @@ function MyCarsAuthenticated({ user, refreshKey, mode = "list" }) {
                     }
                     isOwner={selectedCar.user_id === user.id}
                   />
-                  {activeSubTab === "revision" && (
-                    <CarLegacyHistory
-                      key={selectedCar.id}
-                      userId={user.id}
-                      carId={selectedCar.id}
-                      canWrite={
-                        selectedCar.user_id === user.id || selectedCar._canWrite
-                      }
-                    />
-                  )}
                 </>
               )}
             </Motion.div>

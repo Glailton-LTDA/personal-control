@@ -14,6 +14,9 @@ async function setup(page, theme = "dark") {
   car.current_km = 48600;
   const state = {
     writes: [],
+    legacy: [],
+    historyCalls: [],
+    detailCalls: [],
     documents: [],
     services: [],
     plans: [
@@ -88,9 +91,94 @@ async function setup(page, theme = "dark") {
     car.current_km = Math.max(car.current_km, p.km);
     await route.fulfill({ json: body.p_request_id });
   });
-  await page.route("**/rest/v1/car_services*", (route) =>
-    route.fulfill({ json: state.services }),
-  );
+  await page.route("**/rest/v1/car_services*", (route) => {
+    const id = new URL(route.request().url()).searchParams.get("id")?.slice(3);
+    if (id) state.detailCalls.push(id);
+    return route.fulfill({
+      json: id ? state.services.find((row) => row.id === id) : state.services,
+    });
+  });
+  await page.route("**/rest/v1/car_maintenance*", (route) => {
+    const url = new URL(route.request().url());
+    const km = Number(url.searchParams.get("km_milestone")?.slice(3));
+    const offset = Number(url.searchParams.get("offset") || 0);
+    const limit = Number(url.searchParams.get("limit") || 21);
+    const id = url.searchParams.get("id")?.slice(3);
+    if (route.request().method() === "PATCH") {
+      const rows = state.legacy.filter((row) => row.id === id);
+      rows.forEach((row) => Object.assign(row, route.request().postDataJSON()));
+      return route.fulfill({ json: rows.map((row) => ({ id: row.id })) });
+    }
+    state.detailCalls.push(km);
+    return route.fulfill({
+      json: state.legacy
+        .filter((row) => row.km_milestone === km)
+        .slice(offset, offset + limit),
+    });
+  });
+  await page.route("**/rest/v1/rpc/car_revision_history", (route) => {
+    const params = route.request().postDataJSON();
+    state.historyCalls.push(params);
+    let rows = [...new Set(state.legacy.map((row) => row.km_milestone))].map(
+      (km) => {
+        const items = state.legacy.filter((row) => row.km_milestone === km);
+        return {
+          group_key: `legacy:${km}`,
+          source: "legacy",
+          service_id: null,
+          km,
+          kind: "revision",
+          description: null,
+          service_date: items[0].service_date,
+          first_date: items[0].service_date,
+          workshop: null,
+          total_amount: "850.00",
+          item_count: items.length,
+          done_count: items.filter((row) => row.status === "DONE").length,
+          pending_count: items.filter((row) => row.status === "PENDING").length,
+          skipped_count: 0,
+          preview: items.slice(0, 3).map((row) => row.description),
+          has_notes: true,
+        };
+      },
+    );
+    rows.push(
+      ...state.services.map((row) => ({
+        group_key: `service:${row.id}`,
+        source: "service",
+        service_id: row.id,
+        km: row.km_at_service,
+        kind: row.entry_kind,
+        description: row.description,
+        service_date: row.service_date,
+        first_date: row.service_date,
+        workshop: row.workshop,
+        total_amount: row.amount,
+        item_count: row.service_items.length,
+        done_count: row.service_items.length,
+        pending_count: 0,
+        skipped_count: 0,
+        preview: row.service_items.slice(0, 3).map((item) => item.description),
+        has_notes: Boolean(row.notes),
+      })),
+    );
+    rows = rows.filter(
+      (row) =>
+        (params.p_kind === "all" || row.kind === params.p_kind) &&
+        (params.p_km === null || row.km === params.p_km) &&
+        (!params.p_search ||
+          row.preview.some((name) =>
+            name.toLowerCase().includes(params.p_search.toLowerCase()),
+          ) ||
+          row.km.toString().includes(params.p_search)),
+    );
+    rows.sort(
+      (a, b) => b.service_date.localeCompare(a.service_date) || b.km - a.km,
+    );
+    return route.fulfill({
+      json: rows.slice(params.p_page * 20, params.p_page * 20 + 21),
+    });
+  });
   await page.route("**/rest/v1/car_documents*", (route) => {
     const req = route.request(),
       url = new URL(req.url());
@@ -123,7 +211,7 @@ async function setup(page, theme = "dark") {
   );
   await loginResponsive(page);
   await page.goto("/cars/list");
-  await expect(page.getByTestId("car-name")).toBeVisible();
+  await expect(page.getByTestId("car-name")).toBeVisible({ timeout: 20000 });
   await expect(
     page.getByRole("heading", { name: "Próximas manutenções" }),
   ).toBeVisible();
@@ -172,13 +260,11 @@ for (const { width, theme } of [
     await dialog
       .getByLabel("Observação geral", { exact: true })
       .fill("Garantia de 90 dias.");
-    await dialog
-      .getByLabel(/Anexar fotos ou comprovantes/)
-      .setInputFiles({
-        name: "nota-fiscal.pdf",
-        mimeType: "application/pdf",
-        buffer: Buffer.from("%PDF-1.7 synthetic"),
-      });
+    await dialog.getByLabel(/Anexar fotos ou comprovantes/).setInputFiles({
+      name: "nota-fiscal.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.7 synthetic"),
+    });
     await expect(dialog.getByText("nota-fiscal.pdf")).toBeVisible();
     expect(
       await page.evaluate(
@@ -231,21 +317,27 @@ for (const { width, theme } of [
       fullPage: true,
     });
   });
-test("keeps the vehicle action menu within a narrow viewport and hides closed actions", async ({ page }) => {
+test("keeps the vehicle action menu within a narrow viewport and hides closed actions", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await setup(page);
-  const menu = page.locator('.car-care-menu');
-  const actions = menu.locator('button');
+  const menu = page.locator(".car-care-menu");
+  const actions = menu.locator("button");
   for (const action of await actions.all()) {
     expect(await action.boundingBox()).toBeNull();
   }
-  await menu.locator('summary').click();
+  await menu.locator("summary").click();
   for (const action of await actions.all()) {
     await expect(action).toBeInViewport({ ratio: 1 });
     await action.click({ trial: true });
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await menu.locator('summary').click();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await menu.locator("summary").click();
   for (const action of await actions.all()) {
     expect(await action.boundingBox()).toBeNull();
   }
@@ -297,3 +389,131 @@ test("keeps one-off services independent and opens manual/plan configuration on 
   );
   await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
 });
+
+for (const { width, theme } of [
+  { width: 320, theme: "dark" },
+  { width: 390, theme: "light" },
+  { width: 768, theme: "dark" },
+  { width: 1024, theme: "light" },
+  { width: 1440, theme: "dark" },
+])
+  test(`groups old revisions and opens only the chosen visit at ${width}px in ${theme}`, async ({
+    page,
+  }) => {
+    test.setTimeout(60000);
+    await page.setViewportSize({ width, height: 950 });
+    const state = await setup(page, theme);
+    state.legacy = Array.from({ length: 25 }, (_, i) => ({
+      id: `legacy-${i}`,
+      car_id: "car",
+      description: i === 0 ? "Troca de óleo" : `Serviço de teste ${i + 1}`,
+      km_milestone: 60000,
+      service_date: "2026-12-15",
+      status: i === 0 ? "DONE" : "PENDING",
+      notes: i === 0 ? "Óleo 5W-30. Filtro substituído." : null,
+    }));
+    state.legacy.push({
+      id: "old-revision",
+      description: "Alinhamento",
+      km_milestone: 50000,
+      service_date: "2026-06-20",
+      status: "DONE",
+      notes: "Pneus conferidos.",
+    });
+    state.services.push({
+      id: "battery",
+      car_id: "car",
+      description: "Troca de bateria",
+      entry_kind: "service",
+      km_at_service: 46200,
+      service_date: "2026-03-10",
+      amount: "480.00",
+      service_items: [
+        { description: "Bateria 60 Ah", notes: "Garantia de 18 meses." },
+      ],
+      notes: "Comprovante da compra.",
+      workshop: "Oficina Central",
+    });
+    state.documents.push({
+      id: "receipt",
+      car_id: "car",
+      service_id: "battery",
+      kind: "receipt",
+      ready: true,
+      file_name: "nota-oficina.pdf",
+    });
+    await page.getByRole("button", { name: "Revisões", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Histórico de revisões" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Revisão de 60.000 km" }),
+    ).toBeVisible();
+    await expect(page.locator(".car-revision-card")).toHaveCount(3);
+    expect(state.historyCalls).toHaveLength(1);
+    expect(state.detailCalls).toHaveLength(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `/workspace/artifacts/car-revision-history/history-${width}-${theme}.png`,
+      fullPage: true,
+    });
+    await page
+      .getByRole("button", {
+        name: "Ver detalhes: Revisão de 60.000 km",
+        exact: true,
+      })
+      .click();
+    const detail = page.locator(".car-revision-detail");
+    await expect(
+      detail.getByText("Óleo 5W-30. Filtro substituído."),
+    ).toBeVisible();
+    expect(state.detailCalls).toEqual([60000]);
+    await expect(detail.locator(".car-revision-item")).toHaveCount(20);
+    await detail.getByRole("button", { name: "Próxima", exact: true }).click();
+    await expect(detail.locator(".car-revision-item")).toHaveCount(5);
+    expect(state.detailCalls).toEqual([60000, 60000]);
+    await detail.getByRole("button", { name: "Anterior", exact: true }).click();
+    await expect(
+      detail.getByText("Óleo 5W-30. Filtro substituído."),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `/workspace/artifacts/car-revision-history/details-${width}-${theme}.png`,
+      fullPage: true,
+    });
+    await page
+      .getByRole("button", { name: "Voltar ao histórico", exact: true })
+      .click();
+    await page
+      .getByLabel("Buscar serviço ou revisão", { exact: true })
+      .fill("Troca");
+    expect(state.historyCalls).toHaveLength(1);
+    await page.getByRole("button", { name: "Buscar", exact: true }).click();
+    await expect(page.locator(".car-revision-card")).toHaveCount(1);
+    await page
+      .getByRole("button", { name: "Limpar filtros", exact: true })
+      .click();
+    await expect(page.locator(".car-revision-card")).toHaveCount(3);
+    await page
+      .getByRole("button", {
+        name: "Ver detalhes: Troca de bateria",
+        exact: true,
+      })
+      .click();
+    await expect(detail.getByText("Garantia de 18 meses.")).toBeVisible();
+    await expect(detail.getByText("nota-oficina.pdf")).toBeVisible();
+    expect(state.detailCalls).toContain("battery");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });

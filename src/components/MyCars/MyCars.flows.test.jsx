@@ -36,7 +36,7 @@ vi.mock("./CarModal", () => ({
 // Parent behavior is tested separately from the real maintenance/form flows.
 vi.mock('./CarMaintenancePanel',()=>({default:props=><section><h2 data-testid="car-name">{props.car.name}</h2><span>{props.car.plate}</span><p>Oil</p>{props.isOwner&&<><button title="cars.edit_action" onClick={props.onEdit}>Edit</button><button title="common.archive" onClick={props.onArchive}>Archive</button><button title="common.delete" onClick={props.onDelete}>Delete</button></>}</section>}));
 vi.mock('./CarServiceHistory',()=>({default:()=> <p>Wash</p>}));
-vi.mock('./CarLegacyHistory',()=>({default:()=>null}));
+vi.mock('./CarRevisionHistory',()=>({default:()=> <div>car-revision-history</div>}));
 const car = {
   id: "car",
   user_id: "owner",
@@ -122,7 +122,7 @@ it("switches module views and opens existing vehicle editing and add actions", a
   await screen.findByText("Wash");
   expect(localStorage.getItem("personal-control-car-subtab")).toBe("services");
   fireEvent.click(screen.getByText("carCare.revisions_tab"));
-  await screen.findAllByText("Oil");
+  await screen.findByText("car-revision-history");
   fireEvent(window, new Event("open-add-car-modal"));
   expect(screen.getByRole("dialog")).toHaveTextContent("add_car");
   fireEvent.click(screen.getByText("Close car form"));

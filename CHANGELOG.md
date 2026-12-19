@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.17.1] - 2026-12-19
+
+- Meus Carros: histórico por revisão/quilometragem, com busca de serviços, filtros e detalhes sob demanda; registros antigos preservados.
+- Revisões novas e serviços avulsos mantêm seus registros individuais, comentários, edição e comprovantes privados.
+- Agrupamento e paginação no servidor, sem dividir uma revisão entre páginas; RPC autenticada com RLS e índice por veículo/quilometragem.
+- Migration `20261219005126_car_revision_grouped_history.sql`; aplicar antes do frontend.
+
 ## [2.17.0] - 2026-12-18
 
 - Guia médico: lista de medicamentos com progresso individual, resumo colorido e cards adaptados a celular, tablet e desktop.

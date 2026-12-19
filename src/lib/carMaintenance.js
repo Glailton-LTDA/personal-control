@@ -189,7 +189,7 @@ export function carPlanState(plan, today = carToday()) {
 }
 export function carErrorKey(error) {
   return typeof error?.message === "string" &&
-    /^carCare\.(invalid_number|invalid_amount|invalid_url|choose_services|invalid_date|invalid_text|interval_required|plan_limit|file_invalid|file_large|attachment_retry|auth_required|conflict)$/.test(
+    /^carCare\.(invalid_history_filter|invalid_number|invalid_amount|invalid_url|choose_services|invalid_date|invalid_text|interval_required|plan_limit|file_invalid|file_large|attachment_retry|auth_required|conflict)$/.test(
       error.message,
     )
     ? error.message

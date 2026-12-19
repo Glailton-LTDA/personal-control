@@ -388,3 +388,195 @@
 .app-modal.car-care-modal {
   padding: var(--car-dialog-pad) !important;
 }
+
+.car-revision-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+.car-revision-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.car-revision-filters button {
+  border: 1px solid var(--glass-border);
+  background: var(--bg-card);
+  color: var(--text-main);
+  border-radius: 999px;
+  padding: 0.5rem 0.9rem;
+}
+.car-revision-filters button[aria-pressed="true"] {
+  background: var(--primary);
+  color: white;
+  border-color: var(--primary);
+}
+.car-revision-layout,
+.car-revision-list {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  align-content: start;
+}
+.car-revision-card,
+.car-revision-detail {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1.1rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  align-content: start;
+}
+.car-revision-card.is-selected {
+  border-color: var(--primary);
+}
+.car-revisions :is(h3, h4, p) {
+  margin: 0;
+}
+.car-revision-card h4 {
+  font-size: 1rem;
+}
+.car-revision-status {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background: var(--card-action-bg);
+  flex: none;
+}
+.car-revision-done,
+.car-revision-check {
+  color: var(--success);
+}
+.car-revision-pending,
+.car-revision-partial {
+  color: var(--pending);
+}
+.car-revision-single {
+  color: var(--primary);
+}
+.car-revision-open,
+.car-revision-back,
+.car-revision-edit {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  justify-content: center;
+}
+.car-revision-open {
+  background: none;
+  border: 0;
+  color: var(--primary);
+  padding: 0.4rem 0;
+}
+.car-revision-back,
+.car-revision-edit {
+  justify-self: start;
+}
+.car-revision-total {
+  display: grid;
+  gap: 0.4rem;
+  background: var(--card-action-bg);
+  border: 1px solid var(--glass-border);
+  padding: 1rem;
+  border-radius: 10px;
+}
+.car-revision-total strong {
+  font-size: 1.4rem;
+  color: var(--primary);
+}
+.car-revision-preview {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.car-revision-items {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.car-revision-item {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.8rem;
+  background: var(--card-action-bg);
+  border-radius: 10px;
+}
+.car-revision-item form {
+  border-top: 1px solid var(--glass-border);
+  padding-top: 0.75rem;
+}
+.car-revision-detail:focus-within {
+  scroll-margin-top: 5rem;
+}
+@media (min-width: 1100px) {
+  .car-revisions-selected .car-revision-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: start;
+  }
+}
+@media (max-width: 1099px) {
+  .car-revisions-selected .car-revision-list {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .car-revision-card,
+  .car-revision-detail {
+    padding: 0.9rem;
+  }
+}
+
+.car-revision-extra-filters {
+  grid-column: 1 / -1;
+}
+.car-revision-search-input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  background: var(--input-bg);
+  color: var(--text-main);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  padding: 0.65rem;
+}
+.car-revision-search-input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.car-revision-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.car-revisions > .car-care-row:first-child {
+  flex-wrap: nowrap;
+}
+.car-revisions > .car-care-row:first-child > div {
+  min-width: 0;
+}
+
+.car-revision-item-heading {
+  flex-wrap: nowrap;
+  justify-content: start;
+  gap: 0.5rem;
+}
+.car-revision-item-heading > strong {
+  min-width: 0;
+  flex: 1;
+}
+.car-revision-item-heading > button {
+  margin-inline-start: auto;
+}
