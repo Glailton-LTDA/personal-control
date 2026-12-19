@@ -65,6 +65,7 @@ function MyCarsAuthenticated({ user, refreshKey, mode = "list" }) {
     };
   }, []);
   const [selectedCar, setSelectedCar] = useState(null);
+  const [createdRevision, setCreatedRevision] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalType, setModalType] = useState("add_car");
   const [activeSubTab, setActiveSubTab] = useState(() => {
@@ -753,7 +754,7 @@ function MyCarsAuthenticated({ user, refreshKey, mode = "list" }) {
               },
               {
                 id: "services",
-                label: t("cars.tabs.services", "Serviços"),
+                label: t("carCare.revision_filter_service"),
                 icon: Wrench,
               },
             ].map((tab) => (
@@ -781,7 +782,15 @@ function MyCarsAuthenticated({ user, refreshKey, mode = "list" }) {
                   user={user}
                   car={selectedCar}
                   templates={serviceTemplates}
-                  canWrite={selectedCar.user_id === user.id || selectedCar._canWrite}
+                  initialServiceId={
+                    createdRevision?.carId === selectedCar.id
+                      ? createdRevision.id
+                      : null
+                  }
+                  onInitialConsumed={() => setCreatedRevision(null)}
+                  canWrite={
+                    selectedCar.user_id === user.id || selectedCar._canWrite
+                  }
                 />
               ) : activeSubTab === "services" ? (
                 <CarServiceHistory
@@ -820,6 +829,10 @@ function MyCarsAuthenticated({ user, refreshKey, mode = "list" }) {
                     }}
                     onArchive={() => handleToggleArchive(selectedCar)}
                     onCarSaved={fetchCars}
+                    onRevisionCreated={(id) => {
+                      setCreatedRevision({ carId: selectedCar.id, id });
+                      setActiveSubTab("revision");
+                    }}
                     canWrite={
                       selectedCar.user_id === user.id || selectedCar._canWrite
                     }

@@ -10,7 +10,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { carQueryKey } from "../../hooks/useCarMaintenance";
-import { listCarRevisions } from "../../lib/carData";
+import { listCarRevisions, loadCarService } from "../../lib/carData";
 import { CarDate, CarError, CarField } from "./CarCareUI";
 import {
   LegacyRevisionDetails,
@@ -20,6 +20,7 @@ import {
   RevisionForm,
 } from "./CarRevisionDetails";
 import "./CarCare.css";
+import { carRevisionSummary } from "../../lib/carMaintenance";
 
 const defaultFilters = { search: "", kind: "all", km: "" };
 export default function CarRevisionHistory({
@@ -27,6 +28,8 @@ export default function CarRevisionHistory({
   car,
   canWrite,
   templates = [],
+  initialServiceId = null,
+  onInitialConsumed,
 }) {
   const { t, i18n } = useTranslation();
   const [page, setPage] = useState(0),
@@ -34,7 +37,11 @@ export default function CarRevisionHistory({
     [draft, setDraft] = useState(defaultFilters),
     [picked, setPicked] = useState(null),
     [dialog, setDialog] = useState(null),
-    [showFilters, setShowFilters] = useState(false);
+    [showFilters, setShowFilters] = useState(false),
+    [openedId, setOpenedId] = useState(initialServiceId);
+  useEffect(() => {
+    if (initialServiceId) onInitialConsumed?.();
+  }, [initialServiceId, onInitialConsumed]);
   const heading = useRef(null),
     lastButton = useRef(null);
   const q = useQuery({
@@ -46,8 +53,22 @@ export default function CarRevisionHistory({
     gcTime: 0,
     retry: 1,
   });
-  const selected =
+  const baseSelected =
     q.data?.rows.find((row) => row.group_key === picked?.group_key) || picked;
+  const recordId =
+    baseSelected?.source === "service" ? baseSelected.service_id : openedId;
+  const currentRecord = useQuery({
+    queryKey: [...carQueryKey(user?.id, car.id), "revision-service", recordId],
+    queryFn: ({ signal }) => loadCarService(user.id, car.id, recordId, signal),
+    enabled: Boolean(user?.id && car.id && recordId),
+    staleTime: 60000,
+    gcTime: 0,
+    retry: 1,
+  });
+  const selected =
+    recordId && currentRecord.data
+      ? carRevisionSummary(currentRecord.data, baseSelected || {})
+      : baseSelected;
   const selectedKey = selected?.group_key;
   useEffect(() => {
     if (selectedKey) heading.current?.focus();
@@ -84,6 +105,7 @@ export default function CarRevisionHistory({
     setFilters(next);
     setPage(0);
     setPicked(null);
+    setOpenedId(null);
   };
   const dates = (row) => (
     <>
@@ -108,15 +130,25 @@ export default function CarRevisionHistory({
           <p className="car-care-muted">{car.name}</p>
         </div>
         {canWrite && (
-          <button
-            type="button"
-            className="btn-secondary car-revision-icon"
-            aria-label={t("carCare.edit_plan")}
-            title={t("carCare.edit_plan")}
-            onClick={() => setDialog("plan")}
-          >
-            <Settings2 size={18} aria-hidden="true" />
-          </button>
+          <div className="car-care-wrap">
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => setDialog("revision")}
+            >
+              <Plus size={16} aria-hidden="true" />
+              {t("carCare.register_revision")}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary car-revision-icon"
+              aria-label={t("carCare.edit_plan")}
+              title={t("carCare.edit_plan")}
+              onClick={() => setDialog("plan")}
+            >
+              <Settings2 size={18} aria-hidden="true" />
+            </button>
+          </div>
         )}
       </div>
       <form
@@ -253,6 +285,7 @@ export default function CarRevisionHistory({
                       aria-expanded={selectedKey === row.group_key}
                       onClick={(e) => {
                         lastButton.current = e.currentTarget;
+                        setOpenedId(null);
                         setPicked(row);
                       }}
                     >
@@ -269,20 +302,11 @@ export default function CarRevisionHistory({
                   onPage={(next) => {
                     setPage(next);
                     setPicked(null);
+                    setOpenedId(null);
                   }}
                 />
               )}
             </>
-          )}
-          {canWrite && (
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => setDialog("revision")}
-            >
-              <Plus size={16} aria-hidden="true" />
-              {t("carCare.register_revision")}
-            </button>
           )}
         </div>
         {selected && (
@@ -290,7 +314,10 @@ export default function CarRevisionHistory({
             <button
               className="car-care-link car-revision-back"
               type="button"
-              onClick={() => setPicked(null)}
+              onClick={() => {
+                setPicked(null);
+                setOpenedId(null);
+              }}
             >
               <ArrowLeft size={18} aria-hidden="true" />
               {t("carCare.revision_back")}
@@ -310,6 +337,8 @@ export default function CarRevisionHistory({
               <LegacyRevisionDetails
                 userId={user.id}
                 carId={car.id}
+                car={car}
+                serviceDate={selected.service_date}
                 km={selected.km}
                 canWrite={canWrite}
                 showDates={selected.first_date !== selected.service_date}
@@ -325,11 +354,21 @@ export default function CarRevisionHistory({
           </section>
         )}
       </div>
+      {recordId && currentRecord.isError && (
+        <CarError error={currentRecord.error} />
+      )}
+      {recordId && !baseSelected && currentRecord.isPending && (
+        <p role="status">{t("common.loading")}</p>
+      )}
       {dialog && (
         <RevisionForm
           userId={user.id}
           car={car}
           mode={dialog}
+          onCreated={(id) => {
+            setPicked(null);
+            setOpenedId(id);
+          }}
           catalog={templates.map((row) => row.description)}
           onClose={() => setDialog(null)}
         />

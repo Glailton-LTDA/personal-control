@@ -1,24 +1,29 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  useCarOverview,
-  useCarServices,
-  carQueryKey,
-} from "../../hooks/useCarMaintenance";
-import CarServiceForm from "./CarServiceForm";
+import { useCarServices } from "../../hooks/useCarMaintenance";
+import { RevisionForm } from "./CarRevisionDetails";
 import { CarDate, CarDocuments, CarError } from "./CarCareUI";
 export default function CarServiceHistory({ user, car, canWrite }) {
   const { t, i18n } = useTranslation();
   const [page, setPage] = useState(0),
     [editing, setEditing] = useState(null),
+    [creating, setCreating] = useState(false),
     [expanded, setExpanded] = useState({});
-  const q = useCarServices(user.id, car.id, page),
-    overview = useCarOverview(user.id, car.id);
-  const client = useQueryClient();
+  const q = useCarServices(user.id, car.id, page);
   return (
     <section className="car-care-stack">
-      <h3>{t("carCare.history_title")}</h3>
+      <div className="car-care-row">
+        <h3>{t("carCare.single_history_title")}</h3>
+        {canWrite && (
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => setCreating(true)}
+          >
+            {t("carCare.register_single")}
+          </button>
+        )}
+      </div>
       {q.isPending ? (
         <p role="status">{t("common.loading")}</p>
       ) : q.isError ? (
@@ -117,21 +122,15 @@ export default function CarServiceHistory({ user, car, canWrite }) {
           </nav>
         </>
       )}
-      {editing && (
-        <CarServiceForm
+      {(editing || creating) && (
+        <RevisionForm
           userId={user.id}
           car={car}
-          plans={overview.data?.plans || []}
           entry={editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
+          mode="service"
+          onClose={() => {
             setEditing(null);
-            client.invalidateQueries({
-              queryKey: carQueryKey(user.id, car.id),
-            });
-            client.invalidateQueries({
-              queryKey: ["car-notifications", user.id],
-            });
+            setCreating(false);
           }}
         />
       )}

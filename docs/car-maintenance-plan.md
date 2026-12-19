@@ -1,15 +1,15 @@
 # Meus Carros — plano por veículo e registro de revisões
 
-Versão 2.16.0. Esta evolução usa o módulo e as tabelas existentes, compartilhados pela web e Android. Não há uma base paralela por plataforma.
+Versão 2.18.0. Esta evolução usa o módulo e as tabelas existentes, compartilhados pela web e Android. Não há uma base paralela por plataforma.
 
 ## Fluxos
 
 - Resumo: próximas manutenções, km atual, manual e total dos serviços registrados. Um item sem última realização conhecida fica **a configurar**, sem uma falsa indicação de que está em dia.
 - Plano: intervalos por km, meses ou ambos; referência da última realização e página do manual opcionais. Data ou km: vale o que ocorrer primeiro. É necessário revisar os intervalos do modelo/ano/motor correto.
-- Revisão: um `car_services` contém vários `service_items`. O valor total pertence ao registro e é somado uma única vez. Itens não selecionados não são concluídos nem reiniciam seus ciclos.
+- Revisão: primeiro registra data, km, oficina, valor total, observação geral e anexos. O `car_services` é o registro da revisão e pode ter `service_items` vazio. Dentro dele, **Adicionar serviço** e **Copiar de outra revisão** incluem os serviços realizados, sem criar outra revisão. O total é somado uma única vez.
 - Avulso: mesmo formulário com um item. A recorrência é opcional e só cria uma manutenção quando escolhida explicitamente.
 - Observações: por item e gerais, com consulta sob demanda às observações anteriores. Os registros legados de `car_maintenance` permanecem intactos e podem ser consultados/editados numa lista paginada.
-- Serviços: histórico de revisões e avulsos, paginação e edição. Concorrência de edição é detectada por `updated_at`; uma edição desatualizada não sobrescreve o outro aparelho.
+- Histórico: revisões agrupadas na aba Revisões; a aba Avulsos mostra serviços independentes e permite registrá-los sem uma revisão. Ambos têm paginação e edição. Revisões modernas detectam concorrência por `updated_at`; uma edição desatualizada não sobrescreve o outro aparelho.
 - Anexos: PDF/JPEG/PNG/WebP, assinatura básica do conteúdo, até 10 MB por arquivo. O formulário aceita até cinco arquivos por envio. Falhas de anexo podem ser repetidas sem recriar o serviço já salvo.
 - Manual: PDF privado ou link HTTPS. A busca abre uma pesquisa por montadora/modelo/ano/motor para localizar a fonte oficial. Não há raspagem, serviço de consulta de placa nem extração automática do PDF; os intervalos são preenchidos e confirmados pelo usuário.
 
@@ -62,7 +62,7 @@ A aba **Revisões** apresenta um cartão por revisão antiga (veículo + `km_mil
 com busca por serviço ou quilometragem, filtro por tipo e quilometragem exata. A busca
 só executa ao enviar o formulário; não há chamadas a cada tecla. Revisões modernas
 mantêm o ID da visita, inclusive quando têm a mesma quilometragem de outra visita
-ou de um agrupamento antigo. Avulsos têm identificação própria. A aba Serviços
+ou de um agrupamento antigo. Avulsos têm identificação própria. A aba Avulsos
 continua disponível e o plano pode ser editado pelo histórico ou pelo Resumo.
 
 A RPC `car_revision_history` é `SECURITY INVOKER`, exige autenticação e acesso READ
@@ -98,3 +98,67 @@ frontend. Ela só adiciona um índice por veículo/quilometragem e a RPC de leit
 não converte, apaga, copia nem reescreve linhas de usuários. Web e Android conservam
 o mesmo contrato. Não é necessário publicar Edge Functions para esta correção.
 A migration ainda não foi executada em produção nesta implementação.
+
+## Revisão com serviços próprios — 2.18.0
+
+**Registrar revisão** salva um registro próprio, mesmo sem serviços, e abre seus
+respectivos detalhes. **Adicionar serviço** inclui nome e comentário dentro desse
+mesmo ID. O valor total, data e oficina ficam nos dados da revisão. Não se cobra nem
+se soma novamente o total a cada item. Uma revisão vazia aparece como registrada,
+sem um serviço fictício derivado de seu título e sem reiniciar a previsão do plano.
+
+**Copiar de outra revisão** abre um seletor de revisões do veículo, paginado e com
+busca por envio explícito. Após escolher a origem, outra leitura traz somente uma
+página dos nomes de serviços realizados. O usuário marca quais deseja incluir; a
+seleção permanece ao trocar a página de serviços e é limpa ao mudar a revisão de
+origem. Comentários, valores, datas e comprovantes anteriores não são copiados. Os
+serviços só entram no registro atual ao confirmar; dados financeiros e data atual
+continuam sendo os da revisão de destino. Itens já conhecidos no destino ficam
+desabilitados; o servidor também bloqueia duplicidades e grava o lote atomicamente.
+Revisões modernas mantêm o limite existente de 30 itens; no legado, cada inclusão
+em lote aceita até 30 sem impor um novo limite sobre o histórico já armazenado.
+
+O plano existente só é relacionado por nome normalizado quando o novo item pede
+`match_plan: true`. A correspondência acontece na RPC, dentro da mesma transação,
+com o plano ativo do veículo autorizado: não há consulta de plano por serviço, não
+se cria manutenção automaticamente e o campo técnico não fica nos `service_items`
+armazenados. Editar somente uma observação de um item sem vínculo não o relaciona
+retroativamente a um plano. Avulsos continuam exigindo a escolha explícita de vínculo.
+
+Serviços nas revisões novas ficam no mesmo `car_services.service_items` compartilhado
+com Android. A edição/inclusão envia a versão atual do registro; falhas de concorrência
+não sobrescrevem a outra gravação. Os clientes existentes continuam usando a mesma
+RPC e tabelas. Ao adotar o fluxo em duas etapas, clientes Android devem aceitar a
+revisão com zero serviços, sem interpretá-la como um serviço avulso.
+
+No legado, a revisão continua identificada por veículo + `km_milestone`, sem uma
+conversão dos dados antigos. **Adicionar serviço** inclui somente linhas novas em
+`car_maintenance` no mesmo grupo. Cada item novo tem UUID estável para repetir uma
+requisição sem duplicar. Nomes duplicados ou retries com payload conflitante são
+recusados e um erro em qualquer item desfaz o lote inteiro. Os itens novos têm valor
+zero: o total financeiro previamente informado no grupo não é copiado ou somado outra
+vez. Uma repetição idempotente não reaplica a atualização do odômetro. Itens pendentes
+já existentes exibem **Registrar**, com confirmação da data efetiva, status e nota.
+Editar comentários não modifica datas implicitamente; só uma alteração explícita da
+data aceita pelo formulário altera esse campo.
+
+A migration canônica
+`supabase/migrations/20261219114529_car_revision_services_workflow.sql` deve ser
+aplicada antes do frontend. Ela permite revisão vazia na RPC existente, ajusta os
+resumos e acrescenta `car_revision_service_candidates` (READ) e
+`car_legacy_revision_add_services` (WRITE), ambas SECURITY INVOKER, search_path fixo,
+autenticação e autorização pelo veículo, sem EXECUTE para anon. Não acrescenta tabelas,
+não muda o acesso ao Storage e não reescreve registros antigos durante a migration.
+Nenhuma função de lembretes precisa ser publicada por esta alteração.
+
+A seleção de origem, serviços e dados atuais é carregada sob demanda. Consultas têm
+projeções explícitas, filtros de veículo/registro, cancelamento e cache por usuário;
+não há leitura do histórico inteiro nem chamada remota adicional de autenticação.
+A conferência de identidade antes/depois das operações usa a identidade local do app.
+A invalidação após gravar serviços atualiza os resumos e os itens visíveis, sem repetir leituras
+de candidatos de cópia, documentos ou overview de um modal que acabou de fechar.
+Menus e ações seguem o layout existente, com botões de salvar/cancelar no rodapé
+visível dos diálogos. Temas e traduções PT/EN/ES são compartilhados pelo fluxo.
+
+Esta implementação foi testada com dados sintéticos e banco isolado. A migration
+não foi executada em produção nesta preparação do PR.
