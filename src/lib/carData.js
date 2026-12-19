@@ -69,6 +69,103 @@ export async function listCarServices(userId, carId, page = 0) {
     ) || [];
   return { rows: rows.slice(0, 20), hasMore: rows.length > 20 };
 }
+// Group pagination is performed on the server, never on a page of raw services.
+export async function listCarRevisions(
+  userId,
+  carId,
+  page = 0,
+  filters = {},
+  signal,
+) {
+  await auth(userId);
+  const search = (filters.search || "").trim();
+  const kind = filters.kind || "all";
+  const km =
+    filters.km === "" || filters.km == null ? null : Number(filters.km);
+  if (
+    !carId ||
+    !Number.isInteger(page) ||
+    page < 0 ||
+    page > 100000 ||
+    search.length > 100 ||
+    !["all", "revision", "service"].includes(kind) ||
+    (km !== null && (!Number.isInteger(km) || km < 0 || km > 5000000))
+  )
+    throw new Error("carCare.invalid_history_filter");
+  let q = supabase.rpc("car_revision_history", {
+    p_car_id: carId,
+    p_page: page,
+    p_search: search,
+    p_kind: kind,
+    p_km: km,
+  });
+  if (signal) q = q.abortSignal(signal);
+  const rows = checked(await q) || [];
+  await auth(userId);
+  return { rows: rows.slice(0, 20), hasMore: rows.length > 20 };
+}
+export async function loadCarService(userId, carId, serviceId, signal) {
+  await auth(userId);
+  if (!carId || !serviceId) throw new Error("carCare.error");
+  let q = supabase
+    .from("car_services")
+    .select(CAR_SERVICE_FIELDS)
+    .eq("car_id", carId)
+    .eq("id", serviceId)
+    .single();
+  if (signal) q = q.abortSignal(signal);
+  const row = checked(await q);
+  await auth(userId);
+  if (!row) throw new Error("carCare.error");
+  return row;
+}
+export async function listCarRevisionItems(
+  userId,
+  carId,
+  km,
+  page = 0,
+  signal,
+) {
+  await auth(userId);
+  if (!carId || !Number.isInteger(km) || !Number.isInteger(page) || page < 0)
+    throw new Error("carCare.invalid_history_filter");
+  let q = supabase
+    .from("car_maintenance")
+    .select(
+      "id,description,km_milestone,amount,service_date,status,completed,notes",
+    )
+    .eq("car_id", carId)
+    .eq("km_milestone", km)
+    .order("description")
+    .order("id")
+    .range(page * 20, page * 20 + 20);
+  if (signal) q = q.abortSignal(signal);
+  const rows = checked(await q) || [];
+  await auth(userId);
+  return { rows: rows.slice(0, 20), hasMore: rows.length > 20 };
+}
+export async function updateCarRevisionItem(userId, carId, rowId, patch) {
+  await auth(userId);
+  const values = {};
+  if (typeof patch.notes === "string" && patch.notes.length <= 4000)
+    values.notes = patch.notes;
+  if (["DONE", "PENDING", "SKIPPED"].includes(patch.status)) {
+    values.status = patch.status;
+    values.completed = patch.status === "DONE";
+  }
+  if (!carId || !rowId || !Object.keys(values).length)
+    throw new Error("carCare.invalid_text");
+  const rows = checked(
+    await supabase
+      .from("car_maintenance")
+      .update({ ...values, updated_at: new Date().toISOString() })
+      .eq("car_id", carId)
+      .eq("id", rowId)
+      .select("id"),
+  );
+  await auth(userId);
+  if (!rows?.length) throw new Error("carCare.error");
+}
 export async function listCarDocuments(
   userId,
   carId,
