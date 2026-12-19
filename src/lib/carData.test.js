@@ -33,6 +33,7 @@ vi.mock("./supabase", () => ({
         "update",
         "delete",
         "single",
+        "abortSignal",
       ])
         q[method] = (...args) => {
           state.calls.push([table, method, ...args]);
@@ -378,4 +379,184 @@ it("stops an attachment operation when the authenticated owner changes mid-uploa
     "auth_required",
   );
   expect(state.calls).toEqual([]);
+});
+
+it("protects grouped history, selected service and legacy details/edits before requesting data", async () => {
+  for (const owner of [null, "different"]) {
+    for (const task of [
+      () => api.listCarRevisions(owner, "car"),
+      () => api.loadCarService(owner, "car", "s"),
+      () => api.listCarRevisionItems(owner, "car", 60000),
+      () => api.updateCarRevisionItem(owner, "car", "item", { notes: "n" }),
+    ])
+      await expect(task()).rejects.toThrow("auth_required");
+  }
+  expect(state.calls).toEqual([]);
+  expect(state.rpc).not.toHaveBeenCalled();
+});
+it("requests grouped pages using bounded validated parameters, cancellation and no wildcard matching", async () => {
+  const rows = Array.from({ length: 21 }, (_, id) => ({
+    group_key: String(id),
+  }));
+  const signal = new AbortController().signal;
+  const abortSignal = vi
+    .fn()
+    .mockReturnValue(Promise.resolve({ data: rows, error: null }));
+  state.rpc.mockReturnValue({ abortSignal });
+  expect(
+    await api.listCarRevisions(
+      "owner",
+      "car",
+      2,
+      { search: " Oil_% ", kind: "revision", km: "60000" },
+      signal,
+    ),
+  ).toEqual({ rows: rows.slice(0, 20), hasMore: true });
+  expect(state.rpc).toHaveBeenCalledWith("car_revision_history", {
+    p_car_id: "car",
+    p_page: 2,
+    p_search: "Oil_%",
+    p_kind: "revision",
+    p_km: 60000,
+  });
+  expect(abortSignal).toHaveBeenCalledWith(signal);
+  state.rpc.mockResolvedValue({ data: null, error: null });
+  expect(await api.listCarRevisions("owner", "car")).toEqual({
+    rows: [],
+    hasMore: false,
+  });
+  expect(state.rpc).toHaveBeenLastCalledWith("car_revision_history", {
+    p_car_id: "car",
+    p_page: 0,
+    p_search: "",
+    p_kind: "all",
+    p_km: null,
+  });
+  state.rpc.mockResolvedValue({ error: { message: "private" } });
+  await expect(api.listCarRevisions("owner", "car")).rejects.toThrow(
+    "carCare.error",
+  );
+});
+it("rejects invalid grouped filters and incomplete detail identifiers without a request", async () => {
+  for (const args of [
+    [null],
+    ["car", -1],
+    ["car", 1.5],
+    ["car", 100001],
+    ["car", 0, { search: "s".repeat(101) }],
+    ["car", 0, { kind: "bad" }],
+    ["car", 0, { km: -1 }],
+    ["car", 0, { km: "1.1" }],
+    ["car", 0, { km: 5000001 }],
+  ])
+    await expect(api.listCarRevisions("owner", ...args)).rejects.toThrow(
+      "invalid_history_filter",
+    );
+  await expect(api.loadCarService("owner", null, "s")).rejects.toThrow();
+  await expect(api.loadCarService("owner", "car", null)).rejects.toThrow();
+  await expect(
+    api.listCarRevisionItems("owner", "car", null),
+  ).rejects.toThrow();
+  await expect(
+    api.listCarRevisionItems("owner", null, 60000),
+  ).rejects.toThrow();
+  await expect(
+    api.listCarRevisionItems("owner", "car", 60000, -1),
+  ).rejects.toThrow();
+  expect(state.calls).toEqual([]);
+  expect(state.rpc).not.toHaveBeenCalled();
+});
+it("scopes detail reads by car and record and legacy details by a complete milestone with explicit columns", async () => {
+  const signal = new AbortController().signal;
+  state.result = { data: { id: "s" }, error: null };
+  expect(await api.loadCarService("owner", "car", "s", signal)).toEqual({
+    id: "s",
+  });
+  expect(state.calls).toEqual(
+    expect.arrayContaining([
+      ["car_services", "select", api.CAR_SERVICE_FIELDS],
+      ["car_services", "eq", "car_id", "car"],
+      ["car_services", "eq", "id", "s"],
+      ["car_services", "single"],
+      ["car_services", "abortSignal", signal],
+    ]),
+  );
+  state.calls = [];
+  const rows = Array.from({ length: 21 }, (_, id) => ({ id }));
+  state.result = { data: rows, error: null };
+  expect(
+    await api.listCarRevisionItems("owner", "car", 60000, 1, signal),
+  ).toEqual({ rows: rows.slice(0, 20), hasMore: true });
+  expect(state.calls).toEqual(
+    expect.arrayContaining([
+      ["car_maintenance", "eq", "km_milestone", 60000],
+      ["car_maintenance", "eq", "car_id", "car"],
+      ["car_maintenance", "range", 20, 40],
+      ["car_maintenance", "abortSignal", signal],
+    ]),
+  );
+  state.result = { data: null, error: null };
+  expect(await api.listCarRevisionItems("owner", "car", 60000)).toEqual({
+    rows: [],
+    hasMore: false,
+  });
+  await expect(api.loadCarService("owner", "car", "s")).rejects.toThrow(
+    "carCare.error",
+  );
+});
+it("limits legacy edits to notes and status without rewriting dates or moving rows and treats missing rows as failure", async () => {
+  state.result = { data: [{ id: "item" }], error: null };
+  await api.updateCarRevisionItem("owner", "car", "item", {
+    notes: "Updated",
+    status: "DONE",
+    car_id: "other",
+    amount: 100,
+    service_date: "2000-01-01",
+  });
+  expect(state.calls).toEqual(
+    expect.arrayContaining([
+      [
+        "car_maintenance",
+        "update",
+        {
+          notes: "Updated",
+          status: "DONE",
+          completed: true,
+          updated_at: expect.any(String),
+        },
+      ],
+      ["car_maintenance", "eq", "car_id", "car"],
+      ["car_maintenance", "eq", "id", "item"],
+    ]),
+  );
+  state.calls = [];
+  await api.updateCarRevisionItem("owner", "car", "item", {
+    status: "SKIPPED",
+  });
+  expect(state.calls.find((c) => c[1] === "update")[2]).toMatchObject({
+    status: "SKIPPED",
+    completed: false,
+  });
+  for (const args of [
+    [null, "item", { notes: "n" }],
+    ["car", null, { notes: "n" }],
+    ["car", "item", { notes: "x".repeat(4001) }],
+    ["car", "item", { status: "UNKNOWN" }],
+  ])
+    await expect(api.updateCarRevisionItem("owner", ...args)).rejects.toThrow(
+      "invalid_text",
+    );
+  state.result = { data: [], error: null };
+  await expect(
+    api.updateCarRevisionItem("owner", "car", "item", { notes: "" }),
+  ).rejects.toThrow("carCare.error");
+});
+it("does not return data or continue an edit after the account changes during the request", async () => {
+  state.rpc.mockImplementation(async () => {
+    state.owner = "different";
+    return { data: [], error: null };
+  });
+  await expect(api.listCarRevisions("owner", "car")).rejects.toThrow(
+    "auth_required",
+  );
 });

@@ -85,6 +85,11 @@ beforeAll(async () => {
   await pg.exec(
     read("../../supabase/migrations/20261217022507_car_maintenance_plan.sql"),
   );
+  await pg.exec(
+    read(
+      "../../supabase/migrations/20261219005126_car_revision_grouped_history.sql",
+    ),
+  );
 }, 60000);
 afterAll(async () => pg?.close());
 beforeEach(async () => {
@@ -504,4 +509,207 @@ it("links a recurring one-off to the existing maintenance and permits notes on d
       ])
     ).rows[0].enabled,
   ).toBe(false);
+});
+
+const history = async ({
+  car = CAR,
+  page = 0,
+  search = "",
+  kind = "all",
+  km = null,
+} = {}) =>
+  (
+    await pg.query(
+      "select group_key,source,service_id,km,kind,service_date::text,first_date::text,total_amount,item_count,done_count,pending_count,skipped_count,preview,has_notes from public.car_revision_history($1,$2,$3,$4,$5)",
+      [car, page, search, kind, km],
+    )
+  ).rows;
+const legacyRows = (count, km = 60000, date = "2026-12-15") =>
+  pg.query(
+    `insert into public.car_maintenance(car_id,description,km_milestone,service_date,status,amount,notes)
+ select $1,'Synthetic service '||n,$2,$3::date,case when n=1 then 'DONE' else 'PENDING' end,0.10,case when n=1 then 'Preserved comment' end from generate_series(1,$4::integer) n`,
+    [CAR, km, date, count],
+  );
+it("groups the complete old revision before pagination and preserves every item, note and status", async () => {
+  await legacyRows(45);
+  const before = await pg.query(
+    "select id,description,notes,status,amount from public.car_maintenance order by id",
+  );
+  const rows = await history();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    group_key: "legacy:60000",
+    source: "legacy",
+    km: 60000,
+    item_count: 45,
+    done_count: 1,
+    pending_count: 44,
+    total_amount: "4.50",
+    has_notes: true,
+  });
+  expect(rows[0].preview).toHaveLength(3);
+  expect(await history({ page: 1 })).toEqual([]);
+  expect(
+    (
+      await pg.query(
+        "select id,description,notes,status,amount from public.car_maintenance order by id",
+      )
+    ).rows,
+  ).toEqual(before.rows);
+});
+it("searches all historical items and returns the whole matching group, escaping wildcard semantics naturally", async () => {
+  await legacyRows(45);
+  expect((await history({ search: "  service 45  " }))[0]).toMatchObject({
+    item_count: 45,
+    pending_count: 44,
+  });
+  expect(await history({ search: "60000" })).toHaveLength(1);
+  expect(await history({ search: "%" })).toEqual([]);
+  expect(await history({ search: "_" })).toEqual([]);
+  expect(await history({ search: "';drop table public.cars;--" })).toEqual([]);
+  expect(await history({ km: 50000 })).toEqual([]);
+  expect(await history({ km: 60000 })).toHaveLength(1);
+});
+it("uses an explicit legacy total once, excludes its pseudo-item and preserves mixed effective service dates", async () => {
+  await legacyRows(2);
+  await pg.query(
+    "insert into public.car_maintenance(car_id,description,km_milestone,service_date,status,amount) values($1,'Custo Total da Revisão',60000,'2026-12-16','DONE',850.10),($1,'Skipped',60000,'2026-12-14','SKIPPED',0)",
+    [CAR],
+  );
+  const row = (await history())[0];
+  expect(row).toMatchObject({
+    item_count: 3,
+    done_count: 1,
+    pending_count: 1,
+    skipped_count: 1,
+    total_amount: "850.10",
+    first_date: "2026-12-14",
+    service_date: "2026-12-16",
+  });
+  expect(row.preview).not.toContain("Custo Total da Revisão");
+  await pg.query(
+    "insert into public.car_maintenance(car_id,description,km_milestone,amount) values($1,'Custo Total da Revisão',70000,9.99)",
+    [CAR],
+  );
+  expect((await history({ km: 70000 }))[0]).toMatchObject({
+    item_count: 0,
+    total_amount: "9.99",
+    preview: [],
+  });
+});
+it("keeps recorded visits independent at the same mileage and searches modern item names and workshop", async () => {
+  await legacyRows(2, 48600);
+  await save(
+    payload({
+      items: [
+        { description: "New oil", notes: "Oil note" },
+        { description: "Air filter" },
+      ],
+      amount: "650.10",
+    }),
+  );
+  await save(
+    payload({ kind: "service", description: "Battery", amount: "99.99" }),
+    "40000000-0000-4000-8000-000000000002",
+  );
+  expect(await history()).toHaveLength(3);
+  expect(await history({ kind: "service" })).toHaveLength(1);
+  expect(await history({ kind: "revision" })).toHaveLength(2);
+  expect((await history({ search: "new OIL" }))[0]).toMatchObject({
+    service_id: SERVICE,
+    item_count: 2,
+    done_count: 2,
+    total_amount: "650.10",
+    preview: ["New oil", "Air filter"],
+    has_notes: true,
+  });
+  expect(await history({ search: "Synthetic workshop" })).toHaveLength(2);
+  expect(await history({ search: "48600" })).toHaveLength(3);
+});
+it("includes pre-upgrade one-off services without a service_items array entry", async () => {
+  await pg.query(
+    "insert into public.car_services(car_id,description,km_at_service,service_date,amount,notes) values($1,'Old wash',20000,'2026-01-01',12.34,'Wash note')",
+    [CAR],
+  );
+  expect((await history())[0]).toMatchObject({
+    kind: "service",
+    item_count: 1,
+    done_count: 1,
+    preview: ["Old wash"],
+    total_amount: "12.34",
+    has_notes: true,
+  });
+});
+it("paginates groups deterministically and orders by effective date then mileage with undated history last", async () => {
+  await pg.query(
+    `insert into public.car_maintenance(car_id,description,km_milestone,service_date,status)
+    select $1,'Oil',n*1000,'2026-12-15','DONE' from generate_series(1,25) n`,
+    [CAR],
+  );
+  await legacyRows(1, 99000, null);
+  const first = await history(),
+    second = await history({ page: 1 });
+  expect(first).toHaveLength(21); // 20 cards + sentinel
+  expect(first[0].km).toBe(25000);
+  expect(second).toHaveLength(6);
+  expect(second.at(-1)).toMatchObject({ km: 99000, service_date: null });
+  expect(
+    new Set([...first.slice(0, 20), ...second].map((r) => r.group_key)).size,
+  ).toBe(26);
+  await save(payload({ date: "2026-12-16", km: 10 }));
+  expect((await history())[0].service_id).toBe(SERVICE);
+});
+it("protects grouped history from anonymous, foreign, pending and revoked shares while allowing accepted READ", async () => {
+  await legacyRows(3);
+  await actor(B);
+  await denied(() => history());
+  await actor(A);
+  await pg.query(
+    "insert into public.car_shares(car_id,shared_by,shared_with_email,permission,status) values($1,$2,'b@example.test','READ','PENDING')",
+    [CAR, A],
+  );
+  await actor(B);
+  await denied(() => history());
+  await pg.query(
+    "update public.car_shares set status='ACCEPTED' where car_id=$1",
+    [CAR],
+  );
+  await actor(B);
+  expect((await history())[0].item_count).toBe(3);
+  await denied(() => history({ car: OTHER })); // B owns OTHER, so its empty history is allowed
+  await admin();
+  await pg.query("delete from public.car_shares where car_id=$1", [CAR]);
+  await actor(B);
+  await denied(() => history());
+  await pg.exec("reset role;set role anon;set request.jwt.claim.sub='';");
+  await denied(() => history());
+});
+it("rejects invalid history filters and exposes only an invoker function to authenticated clients", async () => {
+  for (const filters of [
+    { page: -1 },
+    { page: 100001 },
+    { page: null },
+    { search: "x".repeat(101) },
+    { kind: "other" },
+    { kind: null },
+    { km: -1 },
+    { km: 5000001 },
+  ])
+    await denied(() => history(filters));
+  await admin();
+  const metadata = (
+    await pg.query(
+      "select p.prosecdef,has_function_privilege('anon',p.oid,'EXECUTE') anon_access from pg_proc p where p.proname='car_revision_history'",
+    )
+  ).rows[0];
+  expect(metadata).toEqual({ prosecdef: false, anon_access: false });
+  const plan = (
+    await pg.query(
+      "explain select id,description from public.car_maintenance where car_id=$1 and km_milestone=$2 order by description,id limit 21",
+      [CAR, 60000],
+    )
+  ).rows
+    .map((x) => x["QUERY PLAN"])
+    .join("\n");
+  expect(plan).toMatch(/Index|Bitmap/);
 });

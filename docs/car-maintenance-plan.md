@@ -55,3 +55,46 @@ Leituras exigem usuário autenticado. Operações em etapas conferem novamente a
 Aplicar a migração antes de publicar o frontend e os workers, pois a nova preferência global e os campos são compartilhados. O workflow existente já aplica migrations primeiro e publica `mf-reminders`/`health-reminders`; os dois devem receber a configuração global atualizada. Conferir o cron diário existente após publicação. Nenhuma migração de produção foi executada durante a implementação.
 
 Os testes usam dados sintéticos e bancos isolados (PGlite), respostas simuladas da Storage e navegador interceptado. Não enviam push real nem alteram registros de usuários. O mockup é referência visual; os intervalos reais dependem da confirmação do manual.
+
+## Histórico agrupado — 2.17.1
+
+A aba **Revisões** apresenta um cartão por revisão antiga (veículo + `km_milestone`),
+com busca por serviço ou quilometragem, filtro por tipo e quilometragem exata. A busca
+só executa ao enviar o formulário; não há chamadas a cada tecla. Revisões modernas
+mantêm o ID da visita, inclusive quando têm a mesma quilometragem de outra visita
+ou de um agrupamento antigo. Avulsos têm identificação própria. A aba Serviços
+continua disponível e o plano pode ser editado pelo histórico ou pelo Resumo.
+
+A RPC `car_revision_history` é `SECURITY INVOKER`, exige autenticação e acesso READ
+aceito ao veículo, preserva RLS e não aceita execução por anon. O agrupamento acontece
+**antes** da paginação: 20 cartões mais um sentinela, sem consultas de contagem.
+O servidor filtra explicitamente pelo veículo e limita a busca a 100 caracteres.
+Retorna apenas resumo, contagens, três nomes de serviços e indicação de comentários;
+não baixa notas completas nem arquivos para cada cartão. Ordenação por data efetiva
+mais recente, quilometragem e chave estável; registros sem data ficam por último.
+Datas distintas de um agrupamento são apresentadas como intervalo. Não se inferem
+visitas a partir da data em que um comentário foi editado.
+
+Ao abrir um cartão antigo, a consulta filtra o veículo e a quilometragem e pagina os
+itens dentro daquela revisão. Status e comentários permanecem editáveis para WRITE,
+sem alterar datas existentes ou valores. Revisões modernas carregam o registro por
+veículo + ID; comentários por item, observação geral e comprovantes privados são
+consultados apenas quando o detalhe é aberto. O editor carrega o plano sob demanda.
+As chaves de cache incluem usuário e veículo; as leituras novas têm cancelamento e
+revalidam a identidade local antes/depois da requisição, sem nova chamada remota de
+autenticação. Acesso definitivo continua validado no servidor. READ não vê ações de
+escrita. No mobile/tablet, os detalhes substituem a lista, com ação de voltar; no
+desktop largo, lista e detalhes ficam lado a lado. O foco vai ao título do detalhe
+e retorna ao botão de origem.
+
+No histórico antigo, o registro técnico `Custo Total da Revisão` é um total informado,
+não um serviço realizado. Havendo esse registro, o cartão usa seu valor uma única vez;
+na ausência dele, soma os valores dos itens em `numeric` no servidor. Não altera a
+contabilidade original ou os dados persistidos. Status parcial considera itens
+pendentes/ignorados, e um agrupamento só com total não é apresentado como concluído.
+
+Aplicar `supabase/migrations/20261219005126_car_revision_grouped_history.sql` antes do
+frontend. Ela só adiciona um índice por veículo/quilometragem e a RPC de leitura;
+não converte, apaga, copia nem reescreve linhas de usuários. Web e Android conservam
+o mesmo contrato. Não é necessário publicar Edge Functions para esta correção.
+A migration ainda não foi executada em produção nesta implementação.
