@@ -21,3 +21,17 @@ export function useCarServices(userId, carId, page) {
     retry: 1,
   });
 }
+
+export function refreshCarRevision(client, userId, carId) {
+  const queryKey = carQueryKey(userId, carId);
+  client.invalidateQueries({ queryKey, refetchType: "none" });
+  client.refetchQueries({
+    queryKey,
+    type: "active",
+    predicate: (q) =>
+      ["revisions", "revision-service", "revision-items", "services"].includes(
+        q.queryKey[3],
+      ),
+  });
+  client.invalidateQueries({ queryKey: ["car-notifications", userId] });
+}

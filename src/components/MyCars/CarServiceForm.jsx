@@ -4,6 +4,7 @@ import AppModal from "../AppModal";
 import ActionBar from "../ui/ActionBar";
 import {
   recordCarService,
+  recordCarRevision,
   uploadCarDocument,
   validateCarFile,
 } from "../../lib/carData";
@@ -17,6 +18,7 @@ export default function CarServiceForm({
   kind = "revision",
   initialPlanId = null,
   entry = null,
+  revisionOnly = false,
   catalog = [],
   onClose,
   onSaved,
@@ -32,23 +34,36 @@ export default function CarServiceForm({
     edit: Boolean(entry),
     expected_updated_at: entry?.updated_at,
   }));
-  const [items, setItems] = useState(() =>
-    entry
-      ? (entry.service_items?.length
-          ? entry.service_items
-          : [{ description: entry.description, notes: "" }]
-        ).map((row) => ({ ...row, selected: true }))
-      : kind === "service"
-        ? [{ description: "", notes: "", selected: true }]
-        : plans
-            .filter((p) => p.enabled)
-            .map((p) => ({
-              description: p.description,
-              plan_id: p.id,
-              notes: "",
-              selected: p.id === initialPlanId,
-            })),
-  );
+  const [items, setItems] = useState(() => {
+    if (entry)
+      return (
+        entry.entry_kind === "revision"
+          ? entry.service_items || []
+          : entry.service_items?.length
+            ? entry.service_items
+            : [{ description: entry.description, notes: "" }]
+      ).map((row) => ({ ...row, selected: true }));
+    if (revisionOnly) return [];
+    if (kind === "service") {
+      const plan = plans.find((p) => p.id === initialPlanId);
+      return [
+        {
+          description: plan?.description || "",
+          notes: "",
+          selected: true,
+          plan_id: plan?.id || null,
+        },
+      ];
+    }
+    return plans
+      .filter((p) => p.enabled)
+      .map((p) => ({
+        description: p.description,
+        plan_id: p.id,
+        notes: "",
+        selected: p.id === initialPlanId,
+      }));
+  });
   const [search, setSearch] = useState(""),
     [files, setFiles] = useState([]),
     [busy, setBusy] = useState(false),
@@ -109,13 +124,14 @@ export default function CarServiceForm({
     setBusy(true);
     setError(null);
     try {
-      const description =
-        form.kind === "service"
+      const description = revisionOnly
+        ? entry?.description || t("carCare.revision_at_km", { km: form.km })
+        : form.kind === "service"
           ? selected[0]?.description
           : t("carCare.revision_description", { count: selected.length });
       const id =
         savedId.current ||
-        (await recordCarService(
+        (await (revisionOnly ? recordCarRevision : recordCarService)(
           userId,
           car.id,
           requestId.current,
@@ -151,7 +167,9 @@ export default function CarServiceForm({
     <AppModal
       title={t(
         entry
-          ? "carCare.edit_service"
+          ? revisionOnly
+            ? "carCare.revision_edit_data"
+            : "carCare.edit_service"
           : form.kind === "service"
             ? "carCare.register_single"
             : "carCare.register_revision",
@@ -162,183 +180,202 @@ export default function CarServiceForm({
     >
       <form className="car-care-form" onSubmit={submit}>
         <p className="car-care-muted">{car.name}</p>
-        <fieldset disabled={busy || saved} className="car-care-form-columns">
-          <section className="car-care-stack">
-            <h3>{t("carCare.services_done")}</h3>
-            {form.kind === "service" ? (
-              <>
-                <CarField label={t("carCare.service")}>
-                  <input
-                    required
-                    maxLength={160}
-                    value={items[0].description}
-                    list="car-care-service-names"
-                    onChange={(e) =>
-                      itemPatch(0, {
-                        description: e.target.value,
-                        plan_id: null,
-                        include_plan: false,
-                      })
-                    }
-                  />
-                </CarField>
-                <datalist id="car-care-service-names">
-                  {names.map((n) => (
-                    <option key={n} value={n} />
-                  ))}
-                </datalist>
-                <CarField label={t("carCare.item_notes")}>
-                  <textarea
-                    maxLength={4000}
-                    rows={2}
-                    value={items[0].notes}
-                    onChange={(e) => itemPatch(0, { notes: e.target.value })}
-                  />
-                </CarField>
-                <label className="car-care-check">
-                  <input
-                    type="checkbox"
-                    checked={!!items[0].include_plan || !!items[0].plan_id}
-                    onChange={(e) =>
-                      itemPatch(
-                        0,
-                        e.target.checked
-                          ? {
-                              include_plan: !plans.some(
-                                (p) =>
-                                  p.enabled &&
-                                  p.description.trim().toLocaleLowerCase() ===
-                                    items[0].description
-                                      .trim()
-                                      .toLocaleLowerCase(),
-                              ),
-                              plan_id:
-                                plans.find(
+        <fieldset
+          disabled={busy || saved}
+          className={revisionOnly ? "car-care-stack" : "car-care-form-columns"}
+        >
+          {!revisionOnly && (
+            <section className="car-care-stack">
+              <h3>{t("carCare.services_done")}</h3>
+              {form.kind === "service" ? (
+                <>
+                  <CarField label={t("carCare.service")}>
+                    <input
+                      required
+                      maxLength={160}
+                      value={items[0].description}
+                      list="car-care-service-names"
+                      onChange={(e) =>
+                        itemPatch(0, {
+                          description: e.target.value,
+                          plan_id: null,
+                          include_plan: false,
+                        })
+                      }
+                    />
+                  </CarField>
+                  <datalist id="car-care-service-names">
+                    {names.map((n) => (
+                      <option key={n} value={n} />
+                    ))}
+                  </datalist>
+                  <CarField label={t("carCare.item_notes")}>
+                    <textarea
+                      maxLength={4000}
+                      rows={2}
+                      value={items[0].notes}
+                      onChange={(e) => itemPatch(0, { notes: e.target.value })}
+                    />
+                  </CarField>
+                  <label className="car-care-check">
+                    <input
+                      type="checkbox"
+                      checked={!!items[0].include_plan || !!items[0].plan_id}
+                      onChange={(e) =>
+                        itemPatch(
+                          0,
+                          e.target.checked
+                            ? {
+                                include_plan: !plans.some(
                                   (p) =>
                                     p.enabled &&
                                     p.description.trim().toLocaleLowerCase() ===
                                       items[0].description
                                         .trim()
                                         .toLocaleLowerCase(),
-                                )?.id || null,
-                            }
-                          : { include_plan: false, plan_id: null },
-                      )
-                    }
-                  />
-                  {t("carCare.include_plan")}
-                </label>
-                {items[0].include_plan && (
-                  <div className="car-care-two">
-                    <CarField label={t("carCare.interval_km")}>
-                      <input
-                        type="number"
-                        min="1"
-                        max="1000000"
-                        value={items[0].interval_km || ""}
-                        onChange={(e) =>
-                          itemPatch(0, { interval_km: e.target.value })
-                        }
-                      />
-                    </CarField>
-                    <CarField label={t("carCare.interval_months")}>
-                      <input
-                        type="number"
-                        min="1"
-                        max="120"
-                        value={items[0].interval_months || ""}
-                        onChange={(e) =>
-                          itemPatch(0, { interval_months: e.target.value })
-                        }
-                      />
-                    </CarField>
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                <p className="car-care-muted">{t("carCare.select_done")}</p>
-                {items.map((item, index) => (
-                  <div
-                    className="car-care-service-item"
-                    key={item.plan_id || index}
-                  >
-                    <label className="car-care-check">
-                      <input
-                        type="checkbox"
-                        checked={item.selected}
-                        onChange={(e) =>
-                          itemPatch(index, { selected: e.target.checked })
-                        }
-                      />
-                      <span>{item.description}</span>
-                    </label>
-                    {item.selected && (
-                      <details>
-                        <summary>{t("carCare.details_notes")}</summary>
-                        <CarField label={t("carCare.item_notes")}>
-                          <textarea
-                            rows={2}
-                            maxLength={4000}
-                            value={item.notes}
-                            onChange={(e) =>
-                              itemPatch(index, { notes: e.target.value })
-                            }
-                          />
-                        </CarField>
-                        <CarPreviousNotes
-                          userId={userId}
-                          carId={car.id}
-                          item={item}
+                                ),
+                                plan_id:
+                                  plans.find(
+                                    (p) =>
+                                      p.enabled &&
+                                      p.description
+                                        .trim()
+                                        .toLocaleLowerCase() ===
+                                        items[0].description
+                                          .trim()
+                                          .toLocaleLowerCase(),
+                                  )?.id || null,
+                              }
+                            : { include_plan: false, plan_id: null },
+                        )
+                      }
+                    />
+                    {t("carCare.include_plan")}
+                  </label>
+                  {items[0].include_plan && (
+                    <div className="car-care-two">
+                      <CarField label={t("carCare.interval_km")}>
+                        <input
+                          type="number"
+                          min="1"
+                          max="1000000"
+                          value={items[0].interval_km || ""}
+                          onChange={(e) =>
+                            itemPatch(0, { interval_km: e.target.value })
+                          }
                         />
-                      </details>
-                    )}
-                  </div>
-                ))}
-                <CarField label={t("carCare.add_service")}>
-                  <input
-                    maxLength={160}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={t("carCare.search_service")}
-                  />
-                </CarField>
-                {matches.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => add(name)}
-                  >
-                    {name}
-                  </button>
-                ))}
-                {search.trim() &&
-                  !names.some(
-                    (n) =>
-                      n.toLocaleLowerCase() ===
-                      search.trim().toLocaleLowerCase(),
-                  ) &&
-                  !items.some(
-                    (n) =>
-                      n.description.toLocaleLowerCase() ===
-                      search.trim().toLocaleLowerCase(),
-                  ) && (
+                      </CarField>
+                      <CarField label={t("carCare.interval_months")}>
+                        <input
+                          type="number"
+                          min="1"
+                          max="120"
+                          value={items[0].interval_months || ""}
+                          onChange={(e) =>
+                            itemPatch(0, { interval_months: e.target.value })
+                          }
+                        />
+                      </CarField>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="car-care-muted">{t("carCare.select_done")}</p>
+                  {items.map((item, index) => (
+                    <div
+                      className="car-care-service-item"
+                      key={item.plan_id || index}
+                    >
+                      <label className="car-care-check">
+                        <input
+                          type="checkbox"
+                          checked={item.selected}
+                          onChange={(e) =>
+                            itemPatch(index, { selected: e.target.checked })
+                          }
+                        />
+                        <span>{item.description}</span>
+                      </label>
+                      {item.selected && (
+                        <details>
+                          <summary>{t("carCare.details_notes")}</summary>
+                          <CarField label={t("carCare.item_notes")}>
+                            <textarea
+                              rows={2}
+                              maxLength={4000}
+                              value={item.notes}
+                              onChange={(e) =>
+                                itemPatch(index, { notes: e.target.value })
+                              }
+                            />
+                          </CarField>
+                          <CarPreviousNotes
+                            userId={userId}
+                            carId={car.id}
+                            item={item}
+                          />
+                        </details>
+                      )}
+                    </div>
+                  ))}
+                  <CarField label={t("carCare.add_service")}>
+                    <input
+                      maxLength={160}
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder={t("carCare.search_service")}
+                    />
+                  </CarField>
+                  {matches.map((name) => (
                     <button
+                      key={name}
                       type="button"
                       className="btn-secondary"
-                      onClick={() => add(search)}
+                      onClick={() => add(name)}
                     >
-                      {t("carCare.create_service", { name: search.trim() })}
+                      {name}
                     </button>
-                  )}
-              </>
-            )}
-          </section>
+                  ))}
+                  {search.trim() &&
+                    !names.some(
+                      (n) =>
+                        n.toLocaleLowerCase() ===
+                        search.trim().toLocaleLowerCase(),
+                    ) &&
+                    !items.some(
+                      (n) =>
+                        n.description.toLocaleLowerCase() ===
+                        search.trim().toLocaleLowerCase(),
+                    ) && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => add(search)}
+                      >
+                        {t("carCare.create_service", { name: search.trim() })}
+                      </button>
+                    )}
+                </>
+              )}
+            </section>
+          )}
           <section className="car-care-stack">
-            <h3>{t("carCare.revision_data")}</h3>
+            <h3>
+              {t(
+                revisionOnly
+                  ? "carCare.revision_parent_data"
+                  : "carCare.revision_data",
+              )}
+            </h3>
             <div className="car-care-two">
-              <CarField label={t("carCare.service_date")}>
+              <CarField
+                label={t(
+                  revisionOnly
+                    ? "carCare.revision_date"
+                    : "carCare.service_date",
+                )}
+              >
                 <input
                   required
                   type="date"
@@ -364,7 +401,13 @@ export default function CarServiceForm({
                 onChange={(e) => patch("workshop", e.target.value)}
               />
             </CarField>
-            <CarField label={t("carCare.total_amount")}>
+            <CarField
+              label={t(
+                revisionOnly
+                  ? "carCare.revision_total_amount"
+                  : "carCare.total_amount",
+              )}
+            >
               <input
                 inputMode="decimal"
                 value={form.amount}
@@ -417,9 +460,11 @@ export default function CarServiceForm({
         ))}
         <p className="car-care-muted">
           {t(
-            form.kind === "service"
-              ? "carCare.single_hint"
-              : "carCare.service_hint",
+            revisionOnly
+              ? "carCare.revision_parent_hint"
+              : form.kind === "service"
+                ? "carCare.single_hint"
+                : "carCare.service_hint",
           )}
         </p>
         <CarError error={error} />

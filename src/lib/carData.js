@@ -1,6 +1,7 @@
 import { supabase } from "./supabase";
 import { offlineIdentity } from "./offline/owner";
 import {
+  carDate,
   carPlanPayload,
   carServicePayload,
   carManualUrl,
@@ -17,11 +18,13 @@ const auth = async (id) => {
 const checked = ({ data, error }) => {
   if (error)
     throw new Error(
-      error.message === "request_conflict"
-        ? "carCare.conflict"
-        : error.message === "car_plan_limit"
-          ? "carCare.plan_limit"
-          : "carCare.error",
+      error.message === "duplicate_service"
+        ? "carCare.duplicate_service"
+        : error.message === "request_conflict"
+          ? "carCare.conflict"
+          : error.message === "car_plan_limit"
+            ? "carCare.plan_limit"
+            : "carCare.error",
     );
   return data;
 };
@@ -55,6 +58,157 @@ export async function recordCarService(userId, carId, requestId, form, items) {
     }),
   );
 }
+export async function recordCarRevision(
+  userId,
+  carId,
+  requestId,
+  form,
+  items = [],
+) {
+  await auth(userId);
+  if (!carId || !requestId || form.kind !== "revision")
+    throw new Error("carCare.invalid_text");
+  const payload = carServicePayload(form, items, { allowEmptyRevision: true });
+  const result = checked(
+    await supabase.rpc("car_record_service", {
+      p_car_id: carId,
+      p_request_id: requestId,
+      p_payload: payload,
+    }),
+  );
+  await auth(userId);
+  return result;
+}
+// A revision is edited atomically using its current version; its identity and total remain unchanged.
+export async function saveCarRevisionServices(
+  userId,
+  carId,
+  entry,
+  additions,
+  editIndex = null,
+) {
+  await auth(userId);
+  if (
+    entry?.car_id !== carId ||
+    entry?.entry_kind !== "revision" ||
+    !Array.isArray(additions) ||
+    !additions.length
+  )
+    throw new Error("carCare.invalid_text");
+  const old = entry.service_items || [];
+  if (
+    editIndex !== null &&
+    (!Number.isInteger(editIndex) ||
+      editIndex < 0 ||
+      editIndex >= old.length ||
+      additions.length !== 1)
+  )
+    throw new Error("carCare.invalid_text");
+  const added = additions.map((row) => ({
+    ...row,
+    match_plan:
+      editIndex === null ||
+      row.description.trim().toLowerCase() !==
+        old[editIndex].description.trim().toLowerCase(),
+  }));
+  const items = (
+    editIndex === null
+      ? [...old, ...added]
+      : old.map((row, i) => (i === editIndex ? added[0] : row))
+  ).map((row) => ({ ...row, selected: true }));
+  if (items.length > 30) throw new Error("carCare.revision_limit");
+  if (
+    new Set(items.map((row) => row.description.trim().toLowerCase())).size !==
+    items.length
+  )
+    throw new Error("carCare.duplicate_service");
+  return recordCarRevision(
+    userId,
+    carId,
+    entry.id,
+    {
+      kind: "revision",
+      edit: true,
+      expected_updated_at: entry.updated_at,
+      date: entry.service_date,
+      km: entry.km_at_service,
+      amount: entry.amount,
+      description: entry.description,
+      workshop: entry.workshop || "",
+      notes: entry.notes || "",
+    },
+    items,
+  );
+}
+export async function addLegacyRevisionServices(
+  userId,
+  carId,
+  km,
+  date,
+  additions,
+) {
+  await auth(userId);
+  if (!carId || !Array.isArray(additions) || !additions.length)
+    throw new Error("carCare.choose_services");
+  const payload = carServicePayload(
+    {
+      kind: "revision",
+      date,
+      km,
+      amount: "0",
+      description: "legacy",
+      workshop: "",
+      notes: "",
+    },
+    additions.map((row) => ({ ...row, selected: true })),
+  );
+  if (additions.some((row) => !row.id)) throw new Error("carCare.invalid_text");
+  const result = checked(
+    await supabase.rpc("car_legacy_revision_add_services", {
+      p_car_id: carId,
+      p_km: payload.km,
+      p_date: payload.date,
+      p_items: payload.items.map((row, i) => ({
+        id: additions[i].id,
+        description: row.description,
+        notes: row.notes,
+      })),
+    }),
+  );
+  await auth(userId);
+  return result;
+}
+export async function listRevisionServiceCandidates(
+  userId,
+  carId,
+  source,
+  page = 0,
+  signal,
+) {
+  await auth(userId);
+  if (
+    !carId ||
+    !["legacy", "service"].includes(source?.source) ||
+    !Number.isInteger(page) ||
+    page < 0 ||
+    page > 100000 ||
+    (source.source === "service" && !source.service_id) ||
+    (source.source === "legacy" &&
+      (!Number.isInteger(source.km) || source.km < 0 || source.km > 5000000))
+  )
+    throw new Error("carCare.invalid_history_filter");
+  let query = supabase.rpc("car_revision_service_candidates", {
+    p_car_id: carId,
+    p_source: source.source,
+    p_service_id: source.service_id || null,
+    p_km: source.source === "legacy" ? source.km : null,
+    p_page: page,
+  });
+  if (signal) query = query.abortSignal(signal);
+  const rows = checked(await query) || [];
+  await auth(userId);
+  return { rows: rows.slice(0, 20), hasMore: rows.length > 20 };
+}
 export async function listCarServices(userId, carId, page = 0) {
   await auth(userId);
   const rows =
@@ -63,6 +217,7 @@ export async function listCarServices(userId, carId, page = 0) {
         .from("car_services")
         .select(CAR_SERVICE_FIELDS)
         .eq("car_id", carId)
+        .eq("entry_kind", "service")
         .order("service_date", { ascending: false })
         .order("id", { ascending: false })
         .range(page * 20, page * 20 + 20),
@@ -152,6 +307,10 @@ export async function updateCarRevisionItem(userId, carId, rowId, patch) {
   if (["DONE", "PENDING", "SKIPPED"].includes(patch.status)) {
     values.status = patch.status;
     values.completed = patch.status === "DONE";
+  }
+  if (Object.hasOwn(patch, "service_date")) {
+    if (!carDate(patch.service_date)) throw new Error("carCare.invalid_date");
+    values.service_date = patch.service_date;
   }
   if (!carId || !rowId || !Object.keys(values).length)
     throw new Error("carCare.invalid_text");

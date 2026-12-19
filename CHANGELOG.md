@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.18.0] - 2026-12-19
+
+- Meus Carros: revisão criada como registro próprio, com inclusão e edição dos serviços dentro dela.
+- Seleção de serviços realizados em revisões anteriores, copiando somente os nomes escolhidos e preservando os dados da revisão atual.
+- Inclusão de serviços em revisões antigas sem converter ou reescrever o histórico; serviços avulsos mantêm cadastro separado.
+- Gravações atômicas, controle de concorrência, leituras sob demanda, traduções PT/EN/ES e interfaces responsivas.
+- Migration `20261219114529_car_revision_services_workflow.sql`; aplicar antes do frontend.
+
 ## [2.17.1] - 2026-12-19
 
 - Meus Carros: histórico por revisão/quilometragem, com busca de serviços, filtros e detalhes sob demanda; registros antigos preservados.

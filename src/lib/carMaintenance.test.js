@@ -232,3 +232,29 @@ it("does not claim a maintenance is up to date when one configured baseline is m
     ).status,
   ).toBe("overdue");
 });
+
+it("allows an empty revision only in the explicit revision workflow and preserves per-item plan matching intent", () => {
+  const form = {
+    kind: "revision",
+    date: "2026-12-15",
+    km: "60000",
+    amount: "850.10",
+    description: "Revision",
+    notes: "",
+    workshop: "",
+  };
+  expect(
+    carServicePayload(form, [], { allowEmptyRevision: true }).items,
+  ).toEqual([]);
+  expect(() => carServicePayload(form, [])).toThrow("choose_services");
+  expect(() =>
+    carServicePayload({ ...form, kind: "service" }, [], {
+      allowEmptyRevision: true,
+    }),
+  ).toThrow("choose_services");
+  expect(
+    carServicePayload(form, [
+      { description: "Oil", selected: true, match_plan: true },
+    ]).items[0],
+  ).toMatchObject({ description: "Oil", match_plan: true });
+});

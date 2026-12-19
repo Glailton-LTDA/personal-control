@@ -83,6 +83,7 @@ export default function CarMaintenancePanel({
   onCarSaved,
   templates = [],
   view = "summary",
+  onRevisionCreated,
 }) {
   const { t, i18n } = useTranslation();
   const client = useQueryClient();
@@ -122,7 +123,16 @@ export default function CarMaintenancePanel({
     client.invalidateQueries({ queryKey: carQueryKey(user.id, car.id) });
     client.invalidateQueries({ queryKey: ["car-notifications", user.id] });
   };
-  const serviceSaved = () => {
+  const serviceSaved = (id) => {
+    if (dialog?.type === "revision" && onRevisionCreated) {
+      setDialog(null);
+      client.invalidateQueries({
+        queryKey: carQueryKey(user.id, car.id),
+        refetchType: "none",
+      });
+      onRevisionCreated(id);
+      return;
+    }
     setDialog(null);
     setConfirmation(true);
     refresh();
@@ -256,7 +266,7 @@ export default function CarMaintenancePanel({
                 key={plan.id}
                 plan={plan}
                 canWrite={canWrite}
-                onRegister={(id) => setDialog({ type: "revision", planId: id })}
+                onRegister={(id) => setDialog({ type: "service", planId: id })}
               />
             ))}
           </div>
@@ -330,6 +340,7 @@ export default function CarMaintenancePanel({
           car={current}
           plans={plans}
           kind={dialog.type}
+          revisionOnly={dialog.type === "revision"}
           initialPlanId={dialog.planId}
           catalog={catalog}
           onClose={() => setDialog(null)}

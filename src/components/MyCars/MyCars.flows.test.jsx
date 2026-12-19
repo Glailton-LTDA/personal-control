@@ -118,7 +118,7 @@ it("switches module views and opens existing vehicle editing and add actions", a
   await waitFor(() =>
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
   );
-  fireEvent.click(screen.getByText("cars.tabs.services"));
+  fireEvent.click(screen.getByText("carCare.revision_filter_service"));
   await screen.findByText("Wash");
   expect(localStorage.getItem("personal-control-car-subtab")).toBe("services");
   fireEvent.click(screen.getByText("carCare.revisions_tab"));

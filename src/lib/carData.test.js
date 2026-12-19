@@ -511,7 +511,6 @@ it("limits legacy edits to notes and status without rewriting dates or moving ro
     status: "DONE",
     car_id: "other",
     amount: 100,
-    service_date: "2000-01-01",
   });
   expect(state.calls).toEqual(
     expect.arrayContaining([
@@ -559,4 +558,254 @@ it("does not return data or continue an edit after the account changes during th
   await expect(api.listCarRevisions("owner", "car")).rejects.toThrow(
     "auth_required",
   );
+});
+
+const revision = {
+  id: "rev",
+  car_id: "car",
+  entry_kind: "revision",
+  service_date: "2026-12-15",
+  km_at_service: 60000,
+  description: "Visit",
+  amount: "850.10",
+  workshop: "Current shop",
+  notes: "Current general note",
+  updated_at: "2026-12-15T10:00:00Z",
+  service_items: [
+    { description: "Oil", notes: "Keep original note", plan_id: null },
+  ],
+};
+it("creates an empty revision through the existing atomic RPC without requiring a dummy service", async () => {
+  await api.recordCarRevision(
+    "owner",
+    "car",
+    "revision-id",
+    { ...form, kind: "revision", description: "Revision" },
+    [],
+  );
+  expect(state.rpc).toHaveBeenCalledWith("car_record_service", {
+    p_car_id: "car",
+    p_request_id: "revision-id",
+    p_payload: expect.objectContaining({
+      kind: "revision",
+      items: [],
+      amount: "10.05",
+    }),
+  });
+  await expect(
+    api.recordCarRevision("owner", "car", "id", form, []),
+  ).rejects.toThrow("invalid_text");
+  await expect(
+    api.recordCarRevision(
+      "owner",
+      null,
+      "id",
+      { ...form, kind: "revision" },
+      [],
+    ),
+  ).rejects.toThrow("invalid_text");
+});
+it("saves added or edited services inside the same revision and keeps its financial and date data intact", async () => {
+  await api.saveCarRevisionServices("owner", "car", revision, [
+    { description: "Air", notes: "" },
+  ]);
+  expect(state.rpc).toHaveBeenLastCalledWith("car_record_service", {
+    p_car_id: "car",
+    p_request_id: "rev",
+    p_payload: expect.objectContaining({
+      edit: true,
+      expected_updated_at: revision.updated_at,
+      date: "2026-12-15",
+      km: 60000,
+      amount: "850.10",
+      workshop: "Current shop",
+      notes: "Current general note",
+      items: [
+        { description: "Oil", notes: "Keep original note", plan_id: null },
+        { description: "Air", notes: "", plan_id: null, match_plan: true },
+      ],
+    }),
+  });
+  await api.saveCarRevisionServices(
+    "owner",
+    "car",
+    revision,
+    [{ description: "Oil", notes: "Edited current note", plan_id: null }],
+    0,
+  );
+  expect(state.rpc.mock.calls.at(-1)[1].p_payload.items).toEqual([
+    { description: "Oil", notes: "Edited current note", plan_id: null },
+  ]);
+  await api.saveCarRevisionServices(
+    "owner",
+    "car",
+    revision,
+    [{ description: "Brake", notes: "" }],
+    0,
+  );
+  expect(state.rpc.mock.calls.at(-1)[1].p_payload.items[0]).toMatchObject({
+    description: "Brake",
+    match_plan: true,
+  });
+});
+it("rejects a different parent, one-off records, duplicate names, invalid edits and full revisions before writing", async () => {
+  for (const [entry, added, index] of [
+    [{ ...revision, car_id: "other" }, [{ description: "Air" }], null],
+    [{ ...revision, entry_kind: "service" }, [{ description: "Air" }], null],
+    [revision, [], null],
+    [revision, [{ description: "Oil" }], null],
+    [revision, [{ description: "Air" }], -1],
+    [revision, [{ description: "Air" }], 2],
+    [revision, [{ description: "Air" }, { description: "Brake" }], 0],
+    [
+      {
+        ...revision,
+        service_items: Array.from({ length: 30 }, (_, i) => ({
+          description: "S" + i,
+        })),
+      },
+      [{ description: "Air" }],
+      null,
+    ],
+  ])
+    await expect(
+      api.saveCarRevisionServices("owner", "car", entry, added, index),
+    ).rejects.toThrow();
+  expect(state.rpc).not.toHaveBeenCalled();
+});
+it("records a legacy batch in its existing milestone without sending any old cost or parent metadata", async () => {
+  const added = [
+    { id: "stable-a", description: " Air ", notes: " Current note " },
+    { id: "stable-b", description: "Brake", notes: "" },
+  ];
+  await api.addLegacyRevisionServices(
+    "owner",
+    "car",
+    60000,
+    "2026-12-15",
+    added,
+  );
+  expect(state.rpc).toHaveBeenCalledWith("car_legacy_revision_add_services", {
+    p_car_id: "car",
+    p_km: 60000,
+    p_date: "2026-12-15",
+    p_items: [
+      { id: "stable-a", description: "Air", notes: "Current note" },
+      { id: "stable-b", description: "Brake", notes: "" },
+    ],
+  });
+  await expect(
+    api.addLegacyRevisionServices("owner", "car", 60000, "bad", added),
+  ).rejects.toThrow("invalid_date");
+  await expect(
+    api.addLegacyRevisionServices("owner", "car", 60000, "2026-12-15", [
+      { description: "Air" },
+    ]),
+  ).rejects.toThrow("invalid_text");
+  state.rpc.mockResolvedValue({ error: { message: "duplicate_service" } });
+  await expect(
+    api.addLegacyRevisionServices("owner", "car", 60000, "2026-12-15", added),
+  ).rejects.toThrow("carCare.duplicate_service");
+});
+it("loads only a bounded page of copy candidates for the selected source with cancellation", async () => {
+  const rows = Array.from({ length: 21 }, (_, i) => ({
+    description: "Service " + i,
+  }));
+  const signal = new AbortController().signal,
+    abortSignal = vi.fn().mockResolvedValue({ data: rows, error: null });
+  state.rpc.mockReturnValue({ abortSignal });
+  expect(
+    await api.listRevisionServiceCandidates(
+      "owner",
+      "car",
+      { source: "legacy", km: 40000 },
+      1,
+      signal,
+    ),
+  ).toEqual({ rows: rows.slice(0, 20), hasMore: true });
+  expect(state.rpc).toHaveBeenCalledWith("car_revision_service_candidates", {
+    p_car_id: "car",
+    p_source: "legacy",
+    p_service_id: null,
+    p_km: 40000,
+    p_page: 1,
+  });
+  expect(abortSignal).toHaveBeenCalledWith(signal);
+  state.rpc.mockResolvedValue({ data: null, error: null });
+  expect(
+    await api.listRevisionServiceCandidates(
+      "owner",
+      "car",
+      { source: "service", service_id: "old" },
+      0,
+    ),
+  ).toEqual({ rows: [], hasMore: false });
+  expect(state.rpc).toHaveBeenLastCalledWith(
+    "car_revision_service_candidates",
+    {
+      p_car_id: "car",
+      p_source: "service",
+      p_service_id: "old",
+      p_km: null,
+      p_page: 0,
+    },
+  );
+  for (const source of [
+    {},
+    { source: "wrong" },
+    { source: "service" },
+    { source: "legacy", km: -1 },
+    { source: "legacy", km: 1.5 },
+  ])
+    await expect(
+      api.listRevisionServiceCandidates("owner", "car", source),
+    ).rejects.toThrow("invalid_history_filter");
+  await expect(
+    api.listRevisionServiceCandidates(
+      "owner",
+      "car",
+      { source: "legacy", km: 1 },
+      -1,
+    ),
+  ).rejects.toThrow("invalid_history_filter");
+});
+it("never calls the new revision endpoints without the active authenticated owner", async () => {
+  state.owner = null;
+  for (const task of [
+    () =>
+      api.recordCarRevision("owner", "car", "id", {
+        ...form,
+        kind: "revision",
+      }),
+    () =>
+      api.saveCarRevisionServices("owner", "car", revision, [
+        { description: "Air" },
+      ]),
+    () =>
+      api.addLegacyRevisionServices("owner", "car", 60000, "2026-12-15", []),
+    () =>
+      api.listRevisionServiceCandidates("owner", "car", {
+        source: "legacy",
+        km: 40000,
+      }),
+  ])
+    await expect(task()).rejects.toThrow("auth_required");
+  expect(state.rpc).not.toHaveBeenCalled();
+});
+it("accepts an explicit valid legacy service date and rejects an invalid one without a request", async () => {
+  state.result = { data: [{ id: "item" }], error: null };
+  await api.updateCarRevisionItem("owner", "car", "item", {
+    status: "DONE",
+    service_date: "2026-12-15",
+  });
+  expect(state.calls.find((call) => call[1] === "update")[2]).toMatchObject({
+    status: "DONE",
+    completed: true,
+    service_date: "2026-12-15",
+  });
+  state.calls = [];
+  await expect(
+    api.updateCarRevisionItem("owner", "car", "item", { service_date: "bad" }),
+  ).rejects.toThrow("invalid_date");
+  expect(state.calls).toEqual([]);
 });

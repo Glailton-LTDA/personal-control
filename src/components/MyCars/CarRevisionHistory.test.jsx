@@ -419,7 +419,9 @@ it("creates a revision or edits its plan from the history without eager data cal
 it("keeps unavailable editor context from opening a blank service form", async () => {
   const close = vi.fn();
   api.loadCarOverview.mockRejectedValue(new Error("private"));
-  mount(<RevisionForm userId="owner" car={car} onClose={close} />);
+  mount(
+    <RevisionForm userId="owner" car={car} mode="service" onClose={close} />,
+  );
   await screen.findByRole("alert", {}, { timeout: 4000 });
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(screen.getByText("common.cancel"));
@@ -454,8 +456,36 @@ it("preserves date-less legacy statuses and cancels an item edit", async () => {
     within(row).getByText("carCare.revision_status_PENDING"),
   ).toBeVisible();
   fireEvent.click(
-    within(row).getByRole("button", { name: "carCare.edit_revision_item" }),
+    within(row).getByRole("button", { name: /carCare.revision_record_named/ }),
   );
   fireEvent.click(within(row).getByText("common.cancel"));
   expect(api.updateCarRevisionItem).not.toHaveBeenCalled();
+});
+
+it("does not invent a missing service date when editing only the comment on a completed legacy item", async () => {
+  api.listCarRevisionItems.mockResolvedValue({
+    rows: [{ ...item, status: "DONE", completed: true, service_date: null }],
+    hasMore: false,
+  });
+  mount(
+    <LegacyRevisionDetails userId="owner" carId="car" km={60000} canWrite />,
+  );
+  await screen.findByText("Legacy oil");
+  fireEvent.click(
+    screen.getByRole("button", { name: "carCare.edit_revision_item" }),
+  );
+  expect(screen.getByLabelText("carCare.service_date")).toHaveValue("");
+  expect(screen.getByLabelText("carCare.service_date")).not.toBeRequired();
+  fireEvent.change(screen.getByLabelText("carCare.item_notes"), {
+    target: { value: "Preserved undated service" },
+  });
+  fireEvent.click(screen.getByText("common.save"));
+  await waitFor(() =>
+    expect(api.updateCarRevisionItem).toHaveBeenCalledWith(
+      "owner",
+      "car",
+      "oil",
+      { notes: "Preserved undated service", status: "DONE" },
+    ),
+  );
 });
