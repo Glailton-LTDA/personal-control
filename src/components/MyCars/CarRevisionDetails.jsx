@@ -1,7 +1,13 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Clock3, MinusCircle, Pencil } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock3,
+  MinusCircle,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import {
   carQueryKey,
   useCarOverview,
@@ -16,6 +22,7 @@ import { CarDate, CarDocuments, CarError, CarField } from "./CarCareUI";
 import { carToday } from "../../lib/carMaintenance";
 import CarServiceForm from "./CarServiceForm";
 import CarPlanForm from "./CarPlanForm";
+import { RevisionDeleteDialog } from "./CarRevisionMutationDialogs";
 import {
   RevisionServiceActions,
   RevisionServiceEditor,
@@ -74,6 +81,7 @@ function LegacyItem({ userId, carId, row, canWrite, showDates }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [editing, setEditing] = useState(false),
+    [deleting, setDeleting] = useState(false),
     [notes, setNotes] = useState(row.notes || ""),
     [status, setStatus] = useState(legacyStatus(row)),
     [busy, setBusy] = useState(false),
@@ -81,31 +89,28 @@ function LegacyItem({ userId, carId, row, canWrite, showDates }) {
     [date, setDate] = useState(
       row.service_date || (legacyStatus(row) === "DONE" ? "" : carToday()),
     );
-  const total = row.description === "Custo Total da Revisão";
   return (
     <li className="car-revision-item">
       <div className="car-care-row car-revision-item-heading">
-        <strong>
-          {total ? t("carCare.revision_total_record") : row.description}
-        </strong>
-        {!total && <RevisionStatus status={legacyStatus(row)} />}
+        <strong>{row.description}</strong>
+        <RevisionStatus status={legacyStatus(row)} />
         {canWrite && !editing && (
           <button
             type="button"
             className={
-              legacyStatus(row) === "DONE" || total
+              legacyStatus(row) === "DONE"
                 ? "car-revision-open car-revision-icon"
                 : "car-revision-open"
             }
             aria-label={
-              legacyStatus(row) === "DONE" || total
+              legacyStatus(row) === "DONE"
                 ? t("carCare.edit_revision_item")
                 : t("carCare.revision_record_named", { name: row.description })
             }
             title={t("carCare.edit_revision_item")}
             onClick={() => {
               setNotes(row.notes || "");
-              setStatus(total ? legacyStatus(row) : "DONE");
+              setStatus("DONE");
               setDate(
                 row.service_date ||
                   (legacyStatus(row) === "DONE" ? "" : carToday()),
@@ -113,14 +118,36 @@ function LegacyItem({ userId, carId, row, canWrite, showDates }) {
               setEditing(true);
             }}
           >
-            {legacyStatus(row) === "DONE" || total ? (
+            {legacyStatus(row) === "DONE" ? (
               <Pencil size={16} aria-hidden="true" />
             ) : (
               t("carCare.revision_record_item")
             )}
           </button>
         )}
+        {canWrite && !editing && (
+          <button
+            type="button"
+            className="car-revision-open car-revision-icon"
+            aria-label={t("carCare.remove_revision_service_named", {
+              name: row.description,
+            })}
+            onClick={() => setDeleting(true)}
+          >
+            <Trash2 size={16} aria-hidden="true" />
+          </button>
+        )}
       </div>
+      {deleting && (
+        <RevisionDeleteDialog
+          userId={userId}
+          carId={carId}
+          target={{ source: "legacy", km: row.km_milestone }}
+          item={row}
+          onClose={() => setDeleting(false)}
+          onSaved={() => setDeleting(false)}
+        />
+      )}
       {(showDates || !row.service_date) && (
         <small className="car-care-muted">
           <CarDate value={row.service_date} />
@@ -136,22 +163,15 @@ function LegacyItem({ userId, carId, row, canWrite, showDates }) {
             setBusy(true);
             setError(null);
             try {
-              await updateCarRevisionItem(
-                userId,
-                carId,
-                row.id,
-                total
-                  ? { notes }
-                  : {
-                      notes,
-                      status,
-                      ...(status === "DONE" &&
-                      (legacyStatus(row) !== "DONE" ||
-                        (date && date !== row.service_date))
-                        ? { service_date: date }
-                        : {}),
-                    },
-              );
+              await updateCarRevisionItem(userId, carId, row.id, {
+                notes,
+                status,
+                ...(status === "DONE" &&
+                (legacyStatus(row) !== "DONE" ||
+                  (date && date !== row.service_date))
+                  ? { service_date: date }
+                  : {}),
+              });
               setEditing(false);
               client.invalidateQueries({
                 queryKey: carQueryKey(userId, carId),
@@ -173,7 +193,7 @@ function LegacyItem({ userId, carId, row, canWrite, showDates }) {
               onChange={(e) => setNotes(e.target.value)}
             />
           </CarField>
-          {!total && (
+          {
             <CarField label={t("carCare.revision_item_status")}>
               <select
                 value={status}
@@ -186,8 +206,8 @@ function LegacyItem({ userId, carId, row, canWrite, showDates }) {
                 ))}
               </select>
             </CarField>
-          )}
-          {!total && status === "DONE" && (
+          }
+          {status === "DONE" && (
             <CarField label={t("carCare.service_date")}>
               <input
                 required={
@@ -267,16 +287,22 @@ export function LegacyRevisionDetails({
         <>
           {!q.data.rows.length && <p>{t("carCare.empty_history")}</p>}
           <ul className="car-revision-items">
-            {q.data.rows.map((row) => (
-              <LegacyItem
-                key={row.id}
-                userId={userId}
-                carId={carId}
-                row={row}
-                canWrite={canWrite}
-                showDates={showDates}
-              />
-            ))}
+            {q.data.rows
+              .filter(
+                (row) =>
+                  row.description.trim().toLowerCase() !==
+                  "custo total da revisão",
+              )
+              .map((row) => (
+                <LegacyItem
+                  key={row.id}
+                  userId={userId}
+                  carId={carId}
+                  row={row}
+                  canWrite={canWrite}
+                  showDates={showDates}
+                />
+              ))}
           </ul>
           {(page > 0 || q.data.hasMore) && (
             <RevisionPagination
@@ -358,7 +384,8 @@ export function RevisionForm({
 export function RecordedRevisionDetails({ userId, car, serviceId, canWrite }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false),
-    [editingItem, setEditingItem] = useState(null);
+    [editingItem, setEditingItem] = useState(null),
+    [deletingItem, setDeletingItem] = useState(null);
   const client = useQueryClient();
   const q = useQuery({
     queryKey: [...carQueryKey(userId, car.id), "revision-service", serviceId],
@@ -426,7 +453,7 @@ export function RecordedRevisionDetails({ userId, car, serviceId, canWrite }) {
         <ul className="car-revision-items">
           {items.map((part, i) => (
             <li className="car-revision-item" key={i}>
-              <div className="car-care-row">
+              <div className="car-care-row car-revision-item-heading">
                 <strong>{part.description}</strong>
                 <CheckCircle2
                   size={18}
@@ -441,6 +468,20 @@ export function RecordedRevisionDetails({ userId, car, serviceId, canWrite }) {
                     onClick={() => setEditingItem({ index: i, record: row })}
                   >
                     <Pencil size={16} aria-hidden="true" />
+                  </button>
+                )}
+                {isRevision && canWrite && (
+                  <button
+                    type="button"
+                    className="car-revision-open car-revision-icon"
+                    aria-label={t("carCare.remove_revision_service_named", {
+                      name: part.description,
+                    })}
+                    onClick={() =>
+                      setDeletingItem({ index: i, item: part, record: row })
+                    }
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -459,6 +500,17 @@ export function RecordedRevisionDetails({ userId, car, serviceId, canWrite }) {
         <h4>{t("carCare.revision_receipts")}</h4>
         <CarDocuments userId={userId} carId={car.id} serviceId={serviceId} />
       </section>
+      {deletingItem && (
+        <RevisionDeleteDialog
+          userId={userId}
+          carId={car.id}
+          target={{ source: "service", record: deletingItem.record }}
+          item={deletingItem.item}
+          index={deletingItem.index}
+          onClose={() => setDeletingItem(null)}
+          onSaved={() => setDeletingItem(null)}
+        />
+      )}
       {editingItem && (
         <RevisionServiceEditor
           userId={userId}

@@ -154,6 +154,7 @@ export default function CarPlanForm({
                 />
               </CarField>
               <div className="car-care-wrap">
+                {row.usage_mode && <small>{t(`carCare.usage_${row.usage_mode}`)}</small>}
                 <label className="car-care-check">
                   <input
                     type="checkbox"

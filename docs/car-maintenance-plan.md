@@ -1,6 +1,6 @@
 # Meus Carros — plano por veículo e registro de revisões
 
-Versão 2.18.0. Esta evolução usa o módulo e as tabelas existentes, compartilhados pela web e Android. Não há uma base paralela por plataforma.
+Versão 2.19.0. Esta evolução usa o módulo e as tabelas existentes, compartilhados pela web e Android. Não há uma base paralela por plataforma.
 
 ## Fluxos
 
@@ -11,7 +11,7 @@ Versão 2.18.0. Esta evolução usa o módulo e as tabelas existentes, compartil
 - Observações: por item e gerais, com consulta sob demanda às observações anteriores. Os registros legados de `car_maintenance` permanecem intactos e podem ser consultados/editados numa lista paginada.
 - Histórico: revisões agrupadas na aba Revisões; a aba Avulsos mostra serviços independentes e permite registrá-los sem uma revisão. Ambos têm paginação e edição. Revisões modernas detectam concorrência por `updated_at`; uma edição desatualizada não sobrescreve o outro aparelho.
 - Anexos: PDF/JPEG/PNG/WebP, assinatura básica do conteúdo, até 10 MB por arquivo. O formulário aceita até cinco arquivos por envio. Falhas de anexo podem ser repetidas sem recriar o serviço já salvo.
-- Manual: PDF privado ou link HTTPS. A busca abre uma pesquisa por montadora/modelo/ano/motor para localizar a fonte oficial. Não há raspagem, serviço de consulta de placa nem extração automática do PDF; os intervalos são preenchidos e confirmados pelo usuário.
+- Manual: PDF privado ou link HTTPS. A busca abre uma pesquisa por montadora/modelo/ano/motor para localizar a fonte oficial. Não há raspagem nem serviço de consulta de placa. A extração assistida de PDF é solicitada explicitamente e exige revisão humana antes de salvar o plano.
 
 ## Contrato de dados e migração
 
@@ -162,3 +162,63 @@ visível dos diálogos. Temas e traduções PT/EN/ES são compartilhados pelo fl
 
 Esta implementação foi testada com dados sintéticos e banco isolado. A migration
 não foi executada em produção nesta preparação do PR.
+
+
+## Importação do manual e correções de revisão — 2.19.0
+
+A ação **Importar plano do manual**, na área do manual do veículo, permite escolher
+um PDF já anexado ou enviar outro de até 10 MB. Modelo, ano, motor e uso normal/severo
+são conferidos antes da solicitação. Um link oficial pode ser aberto para baixar e
+anexar o PDF; esta versão não faz downloads arbitrários de URLs no servidor.
+
+A função `car-manual-extract` usa a integração Gemini já configurada, com preferência
+por `GEMINI_API_KEY` e os mesmos aliases de secret aceitos pelo assistente financeiro.
+Não chama o assistente financeiro nem utiliza sua cota, seus dados ou suas tools.
+O PDF é enviado ao provedor somente quando o usuário solicita a extração. Há uma
+única chamada ao modelo por nova análise, sem fallback automático ou loop de tools.
+O modelo recebe o PDF como dados, sem ferramentas de navegação ou acesso ao banco.
+A resposta estruturada é limitada e validada antes de ser armazenada ou devolvida.
+PDFs sem serviços identificáveis e variantes não confirmadas produzem uma prévia
+informativa; não geram intervalos fictícios nem gravações automáticas no plano.
+
+A prévia apresenta até 60 candidatos, trechos de apoio e páginas físicas do PDF,
+com seleção individual e edição de descrição, intervalos e página. O usuário confirma
+os itens e a condição de uso. Serviços já existentes no plano não são sobrescritos;
+a importação respeita a capacidade de 100 itens por veículo. Datas/km de realização
+não são inventados: novos itens ficam a configurar até informar uma referência real.
+Nenhuma revisão, despesa ou serviço realizado é criado pela importação.
+
+`car_manual_imports` armazena cache por usuário, PDF imutável, condição de uso,
+idioma e metadados do veículo. Repetições usam resultados concluídos; trabalhos em
+andamento são reconhecidos. O claim serializa a cota por usuário: 3 novas análises em
+24 horas e 20 em 30 dias. Tentativas novas que falham também consomem a cota, mantendo
+um limite real de custo. O navegador não escreve resultados nessa tabela.
+A função pública é SECURITY INVOKER e delega o claim a um helper no schema privado
+`pc_security`, SECURITY DEFINER com search_path fixo, autenticação e autorização WRITE
+explícitas, necessárias para a cota atômica. Somente o servidor finaliza o próprio
+job autorizado com service_role; a leitura do PDF usa o JWT do usuário e o Storage
+privado. O acesso ao veículo é revalidado depois da chamada externa. Não há polling,
+extração ao abrir uma tela, histórico completo baixado ou log de PDF/tokens/respostas.
+
+Itens do plano preservam `source_document_id`, `source_page` e `usage_mode` no schema
+compartilhado com Android. A FK composta e um trigger exigem manual pronto do mesmo
+veículo. Os campos são opcionais para manter clientes existentes compatíveis.
+
+As revisões permitem excluir um serviço após confirmação, com versão otimista.
+Nas novas, o mesmo registro e os anexos continuam existindo mesmo sem serviços.
+Nas antigas, a inclusão/edição/exclusão reutiliza o grupo por quilometragem; excluir
+um serviço preserva o total financeiro e mantém a revisão quando o último serviço
+é excluído. O total aparece fora da lista, com editor próprio e detecção de edição
+concorrente. Notas históricas do valor continuam consultáveis nesse editor.
+O registro técnico antigo `Custo Total da Revisão` é mantido como contrato de
+compatibilidade, sem aparecer nas páginas de serviços. Não há conversão em massa,
+remoção de notas ou reescrita de valores na aplicação da migration. O resumo geral
+calcula o total por revisão para evitar somar o total declarado e seus itens novamente.
+
+Publicação: aplicar `20261220034437_car_manual_import_and_revision_editing.sql`,
+publicar `car-manual-extract` com `--no-verify-jwt` (validação explícita por `auth.getUser`
+e autorização por veículo no handler/RPC), e então publicar o frontend 2.19.0.
+O workflow canônico foi atualizado para fazer isso nas próximas publicações de main.
+A função exige o secret Gemini já usado pelo projeto; na ausência dele, informa
+indisponibilidade sem consumir a cota. Nenhuma migration nem função desta entrega
+foi aplicada em produção durante o desenvolvimento.

@@ -84,6 +84,6 @@ jobs:
       - name: Deploy reminder functions
         run: supabase functions deploy mf-reminders health-reminders --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
 
-      # This endpoint validates the user's session before contacting the provider.
-      - name: Deploy authenticated receipt email function
-        run: supabase functions deploy send-finance-email --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
+      # These endpoints validate the session before contacting their providers.
+      - name: Deploy authenticated email and manual extraction functions
+        run: supabase functions deploy send-finance-email car-manual-extract --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
