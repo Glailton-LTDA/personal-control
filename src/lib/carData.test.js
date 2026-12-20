@@ -483,18 +483,22 @@ it("scopes detail reads by car and record and legacy details by a complete miles
   );
   state.calls = [];
   const rows = Array.from({ length: 21 }, (_, id) => ({ id }));
-  state.result = { data: rows, error: null };
+  const q = {
+    abortSignal: vi.fn().mockReturnThis(),
+    then: (yes, no) =>
+      Promise.resolve({ data: rows, error: null }).then(yes, no),
+  };
+  state.rpc.mockReturnValueOnce(q);
   expect(
     await api.listCarRevisionItems("owner", "car", 60000, 1, signal),
   ).toEqual({ rows: rows.slice(0, 20), hasMore: true });
-  expect(state.calls).toEqual(
-    expect.arrayContaining([
-      ["car_maintenance", "eq", "km_milestone", 60000],
-      ["car_maintenance", "eq", "car_id", "car"],
-      ["car_maintenance", "range", 20, 40],
-      ["car_maintenance", "abortSignal", signal],
-    ]),
-  );
+  expect(state.rpc).toHaveBeenLastCalledWith("car_legacy_revision_items", {
+    p_car_id: "car",
+    p_km: 60000,
+    p_page: 1,
+  });
+  expect(q.abortSignal).toHaveBeenCalledWith(signal);
+  state.rpc.mockResolvedValueOnce({ data: null, error: null });
   state.result = { data: null, error: null };
   expect(await api.listCarRevisionItems("owner", "car", 60000)).toEqual({
     rows: [],
@@ -808,4 +812,149 @@ it("accepts an explicit valid legacy service date and rejects an invalid one wit
     api.updateCarRevisionItem("owner", "car", "item", { service_date: "bad" }),
   ).rejects.toThrow("invalid_date");
   expect(state.calls).toEqual([]);
+});
+
+it("removes a modern service atomically, including the last item, without changing revision metadata or money", async () => {
+  const entry = {
+    id: "revision",
+    car_id: "car",
+    entry_kind: "revision",
+    service_date: "2026-12-15",
+    km_at_service: 48000,
+    amount: "999.99",
+    description: "Revision",
+    workshop: "Shop",
+    notes: "General note",
+    updated_at: "2026-12-15T00:00:00Z",
+    service_items: [{ description: "Oil", notes: "Item note", plan_id: null }],
+  };
+  await api.removeCarRevisionService("owner", "car", entry, 0);
+  expect(state.rpc).toHaveBeenLastCalledWith("car_record_service", {
+    p_car_id: "car",
+    p_request_id: "revision",
+    p_payload: expect.objectContaining({
+      items: [],
+      amount: "999.99",
+      notes: "General note",
+      date: "2026-12-15",
+      km: 48000,
+      expected_updated_at: entry.updated_at,
+    }),
+  });
+  for (const index of [-1, 1, 1.5])
+    await expect(
+      api.removeCarRevisionService("owner", "car", entry, index),
+    ).rejects.toThrow();
+  await expect(
+    api.removeCarRevisionService("owner", "other", entry, 0),
+  ).rejects.toThrow();
+  expect(state.calls).toEqual([]);
+});
+it("uses legacy mutation RPCs scoped by car, complete milestone and optimistic versions, with decimal strings", async () => {
+  const item = { id: "item", updated_at: "2026-12-15T00:00:00Z" };
+  await api.removeLegacyRevisionService("owner", "car", 60000, item);
+  expect(state.rpc).toHaveBeenLastCalledWith(
+    "car_legacy_revision_remove_service",
+    {
+      p_car_id: "car",
+      p_km: 60000,
+      p_item_id: "item",
+      p_expected_updated_at: item.updated_at,
+    },
+  );
+  await api.saveLegacyRevisionTotal(
+    "owner",
+    "car",
+    60000,
+    "1.234,56",
+    "version",
+  );
+  expect(state.rpc).toHaveBeenLastCalledWith("car_legacy_revision_set_total", {
+    p_car_id: "car",
+    p_km: 60000,
+    p_amount: "1234.56",
+    p_expected_version: "version",
+  });
+  state.rpc.mockResolvedValueOnce({
+    data: { amount: "10.05", version: "v" },
+    error: null,
+  });
+  expect(await api.loadLegacyRevisionFinancials("owner", "car", 60000)).toEqual(
+    { amount: "10.05", version: "v" },
+  );
+  for (const task of [
+    () =>
+      api.removeLegacyRevisionService("owner", "car", 60000, { id: "item" }),
+    () => api.loadLegacyRevisionFinancials("owner", null, 60000),
+    () => api.saveLegacyRevisionTotal("owner", "car", 60000, "1", null),
+    () => api.saveLegacyRevisionTotal("owner", "car", 60000, "-1", "v"),
+  ])
+    await expect(task()).rejects.toThrow();
+  state.rpc.mockResolvedValueOnce({
+    data: null,
+    error: { message: "request_conflict" },
+  });
+  await expect(
+    api.removeLegacyRevisionService("owner", "car", 60000, item),
+  ).rejects.toThrow("carCare.conflict");
+});
+it("blocks legacy reads and financial/deletion writes without the authenticated owner and supports cancelled total reads", async () => {
+  state.owner = null;
+  const work = [
+    () => api.loadLegacyRevisionFinancials("owner", "car", 60000),
+    () =>
+      api.removeLegacyRevisionService("owner", "car", 60000, {
+        id: "item",
+        updated_at: "stamp",
+      }),
+    () => api.saveLegacyRevisionTotal("owner", "car", 60000, "1", "v"),
+  ];
+  for (const task of work)
+    await expect(task()).rejects.toThrow("carCare.auth_required");
+  expect(state.rpc).not.toHaveBeenCalled();
+  state.owner = "owner";
+  const signal = new AbortController().signal;
+  const q = {
+    abortSignal: vi.fn().mockReturnThis(),
+    then: (yes, no) =>
+      Promise.resolve({ data: { amount: "1.00", version: "v" } }).then(yes, no),
+  };
+  state.rpc.mockReturnValueOnce(q);
+  await api.loadLegacyRevisionFinancials("owner", "car", 60000, signal);
+  expect(q.abortSignal).toHaveBeenCalledWith(signal);
+});
+
+it("reports a concurrent plan-name collision with a safe translated message", async () => {
+  state.result = {
+    data: null,
+    error: {
+      code: "23505",
+      message:
+        'duplicate key value violates unique constraint "car_plan_items_name_unique"',
+    },
+  };
+  await expect(
+    api.saveCarPlan("owner", "car", [
+      { id: "p", description: "Oil", interval_km: 10000 },
+    ]),
+  ).rejects.toThrow("carCare.manual_existing_service");
+});
+
+it("can delete an old service whose stored version is null without treating an absent version as valid", async () => {
+  await api.removeLegacyRevisionService("owner", "car", 60000, {
+    id: "item",
+    updated_at: null,
+  });
+  expect(state.rpc).toHaveBeenLastCalledWith(
+    "car_legacy_revision_remove_service",
+    {
+      p_car_id: "car",
+      p_km: 60000,
+      p_item_id: "item",
+      p_expected_updated_at: null,
+    },
+  );
+  await expect(
+    api.removeLegacyRevisionService("owner", "car", 60000, { id: "item" }),
+  ).rejects.toThrow("carCare.invalid_text");
 });

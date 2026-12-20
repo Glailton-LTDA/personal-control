@@ -202,6 +202,83 @@ async function setup(page, theme = "dark") {
       return route.fulfill({ json: body.p_items.map((item) => item.id) });
     },
   );
+  state.extractions = [];
+  state.legacyTotals = {};
+  state.totalVersions = {};
+  await page.route("**/rest/v1/rpc/car_legacy_revision_items", (route) => {
+    const p = route.request().postDataJSON();
+    state.detailCalls.push(p.p_km);
+    const rows = state.legacy.filter(
+      (row) =>
+        row.km_milestone === p.p_km &&
+        row.description.trim().toLowerCase() !== "custo total da revisão",
+    );
+    rows.forEach((row) => {
+      row.updated_at ||= "2026-12-15T12:00:00Z";
+    });
+    return route.fulfill({
+      json: rows.slice(p.p_page * 20, p.p_page * 20 + 21),
+    });
+  });
+  await page.route("**/rest/v1/rpc/car_legacy_revision_financials", (route) => {
+    const p = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        amount: state.legacyTotals[p.p_km] || "850.00",
+        version: String(state.totalVersions[p.p_km] || 1),
+        notes: [],
+      },
+    });
+  });
+  await page.route("**/rest/v1/rpc/car_legacy_revision_set_total", (route) => {
+    const p = route.request().postDataJSON();
+    state.legacyTotals[p.p_km] = p.p_amount;
+    state.totalVersions[p.p_km] = (state.totalVersions[p.p_km] || 1) + 1;
+    return route.fulfill({ json: null });
+  });
+  await page.route(
+    "**/rest/v1/rpc/car_legacy_revision_remove_service",
+    (route) => {
+      const p = route.request().postDataJSON();
+      state.legacy = state.legacy.filter((row) => row.id !== p.p_item_id);
+      return route.fulfill({ json: null });
+    },
+  );
+  await page.route("**/rest/v1/car_plan_items*", (route) => {
+    if (route.request().method() === "POST") {
+      const rows = route.request().postDataJSON();
+      state.plans.push(...rows);
+      return route.fulfill({ json: rows.map((row) => ({ id: row.id })) });
+    }
+    return route.fulfill({ json: state.plans });
+  });
+  await page.route("**/functions/v1/car-manual-extract", (route) => {
+    state.extractions.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        result: {
+          vehicle_match: true,
+          vehicle_note: "Modelo conferido no manual de teste.",
+          items: [
+            {
+              description: "Substituir fluido de freio",
+              interval_km: null,
+              interval_months: 24,
+              source_page: 12,
+              evidence: "Substituir o fluido de freio a cada 24 meses.",
+            },
+            {
+              description: "Inspecionar correia",
+              interval_km: 20000,
+              interval_months: 12,
+              source_page: 13,
+              evidence: "Inspecionar a correia a cada 20.000 km ou 12 meses.",
+            },
+          ],
+        },
+      },
+    });
+  });
   await page.route("**/rest/v1/rpc/car_revision_history", (route) => {
     const params = route.request().postDataJSON();
     state.historyCalls.push(params);
@@ -218,7 +295,7 @@ async function setup(page, theme = "dark") {
           service_date: items[0].service_date,
           first_date: items[0].service_date,
           workshop: null,
-          total_amount: "850.00",
+          total_amount: state.legacyTotals[km] || "850.00",
           item_count: items.length,
           done_count: items.filter((row) => row.status === "DONE").length,
           pending_count: items.filter((row) => row.status === "PENDING").length,
@@ -279,9 +356,13 @@ async function setup(page, theme = "dark") {
       rows.forEach((d) => Object.assign(d, req.postDataJSON()));
     }
     if (req.method() === "GET") {
-      const serviceId = url.searchParams.get("service_id")?.slice(3);
+      const serviceId = url.searchParams.get("service_id")?.slice(3),
+        kind = url.searchParams.get("kind")?.slice(3);
       rows = state.documents.filter(
-        (d) => d.ready && (!serviceId || d.service_id === serviceId),
+        (d) =>
+          d.ready &&
+          (!serviceId || d.service_id === serviceId) &&
+          (!kind || d.kind === kind),
       );
     }
     return route.fulfill({
@@ -401,7 +482,10 @@ for (const { width, theme } of [
       path: `/workspace/artifacts/car-revision-services-2.18/revision-${width}-${theme}.png`,
       fullPage: true,
     });
-    await page.locator(".car-section-tabs").getByRole("button", { name: "Avulsos", exact: true }).click();
+    await page
+      .locator(".car-section-tabs")
+      .getByRole("button", { name: "Avulsos", exact: true })
+      .click();
     await expect(
       page.getByRole("heading", { name: "Serviços avulsos", exact: true }),
     ).toBeVisible();
@@ -466,7 +550,7 @@ test("keeps one-off services independent and opens manual/plan configuration on 
   await expect(
     dialog.getByRole("link", { name: "Buscar manual online" }),
   ).toHaveAttribute("target", "_blank");
-  await expect(dialog.getByText(/não há extração automática/)).toBeVisible();
+  await expect(dialog.getByText(/importar sugestões do PDF/)).toBeVisible();
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );
@@ -806,4 +890,188 @@ test("adds and records services inside an old revision without creating a new vi
   expect(state.legacy.find((row) => row.id === "wash").notes).toBe(
     "Comentário preservado.",
   );
+});
+
+for (const width of [390, 768, 1440]) {
+  test(`imports a reviewed maintenance plan from its PDF without horizontal overflow at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const state = await setup(page, width === 768 ? "light" : "dark");
+    state.documents.push({
+      id: "manual",
+      car_id: "car",
+      kind: "manual",
+      ready: true,
+      file_name: "manual-sintetico.pdf",
+      storage_path: "synthetic/manual.pdf",
+    });
+    await page
+      .getByRole("button", { name: "Importar plano do manual", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("option", { name: "manual-sintetico.pdf" }),
+    ).toBeAttached();
+    expect(state.extractions).toHaveLength(0);
+    await dialog
+      .getByRole("combobox", { name: "Manual em PDF", exact: true })
+      .selectOption("manual");
+    await dialog
+      .getByLabel("Conferi modelo, ano e motorização do veículo.", {
+        exact: true,
+      })
+      .check();
+    await dialog
+      .getByRole("button", { name: "Extrair serviços", exact: true })
+      .click();
+    await expect(
+      dialog.getByText("Substituir fluido de freio", { exact: true }),
+    ).toBeVisible();
+    const candidate = dialog
+      .locator("article")
+      .filter({
+        has: page.getByText("Substituir fluido de freio", { exact: true }),
+      });
+    await candidate.getByRole("checkbox").check();
+    await dialog
+      .getByLabel(
+        "Conferi os itens selecionados no manual e a condição de uso.",
+        { exact: true },
+      )
+      .check();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `/workspace/artifacts/car-manual-import-2.19/import-${width}.png`,
+      fullPage: false,
+    });
+    await dialog
+      .getByRole("button", { name: "Importar selecionados", exact: true })
+      .click();
+    await expect(dialog).toBeHidden();
+    expect(state.extractions).toHaveLength(1);
+    const saved = state.plans.find(
+      (p) => p.description === "Substituir fluido de freio",
+    );
+    expect(saved).toMatchObject({
+      interval_months: 24,
+      source_page: 12,
+      source_document_id: "manual",
+      usage_mode: "normal",
+    });
+    expect(
+      state.plans.some((p) => p.description === "Inspecionar correia"),
+    ).toBe(false);
+    expect(state.services).toHaveLength(0);
+  });
+}
+test("deletes a service from a revision while retaining its identity, total and receipt", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const state = await setup(page);
+  state.services.push({
+    id: "revision-delete",
+    car_id: "car",
+    entry_kind: "revision",
+    description: "Revisão de teste",
+    service_date: "2026-12-15",
+    km_at_service: 48600,
+    amount: "650.00",
+    notes: "Nota geral",
+    workshop: "Oficina de teste",
+    updated_at: "2026-12-15T12:00:00Z",
+    service_items: [
+      { description: "Troca de óleo", notes: "Nota do óleo", plan_id: null },
+      { description: "Filtro de ar", notes: "", plan_id: null },
+    ],
+  });
+  state.documents.push({
+    id: "receipt-delete",
+    car_id: "car",
+    service_id: "revision-delete",
+    kind: "receipt",
+    ready: true,
+    file_name: "nota-preservada.pdf",
+  });
+  await page.getByRole("button", { name: "Revisões", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Ver detalhes: Revisão de 48.600 km",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("button", {
+      name: "Excluir serviço: Troca de óleo",
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByText("Excluir “Troca de óleo” desta revisão?", { exact: true }),
+  ).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Excluir serviço", exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+  const detail = page.locator(".car-revision-detail");
+  await expect(detail.locator(".car-revision-item")).toHaveCount(1);
+  await expect(detail.getByText("nota-preservada.pdf")).toBeVisible();
+  expect(state.services[0].amount).toBe("650.00");
+  expect(state.services[0].id).toBe("revision-delete");
+  expect(state.services[0].service_items[0].description).toBe("Filtro de ar");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+test("edits the legacy revision total separately from services", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const state = await setup(page);
+  state.legacy.push({
+    id: "old-oil",
+    car_id: "car",
+    description: "Troca de óleo",
+    km_milestone: 60000,
+    service_date: "2026-12-15",
+    updated_at: "2026-12-15T12:00:00Z",
+    status: "DONE",
+    completed: true,
+    notes: "Nota preservada",
+  });
+  await page.getByRole("button", { name: "Revisões", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Ver detalhes: Revisão de 60.000 km",
+      exact: true,
+    })
+    .click();
+  const detail = page.locator(".car-revision-detail");
+  await expect(
+    detail.getByText("Nota preservada", { exact: true }),
+  ).toBeVisible();
+  await expect(detail.getByText("Valor total informado")).toHaveCount(0);
+  await detail
+    .getByRole("button", { name: "Editar valor total", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByLabel("Valor total da revisão (BRL)", { exact: true })
+    .fill("720,35");
+  await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(detail.locator(".car-revision-total")).toContainText("720,35");
+  await expect(detail.locator(".car-revision-item")).toHaveCount(1);
+  await page.screenshot({
+    path: "/workspace/artifacts/car-manual-import-2.19/legacy-total-390.png",
+    fullPage: false,
+  });
 });

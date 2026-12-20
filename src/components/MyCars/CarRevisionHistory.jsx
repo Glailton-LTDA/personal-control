@@ -20,6 +20,7 @@ import {
   RevisionForm,
 } from "./CarRevisionDetails";
 import "./CarCare.css";
+import { LegacyTotalEditor } from "./CarRevisionMutationDialogs";
 import { carRevisionSummary } from "../../lib/carMaintenance";
 
 const defaultFilters = { search: "", kind: "all", km: "" };
@@ -332,6 +333,13 @@ export default function CarRevisionHistory({
             <div className="car-revision-total">
               <span>{t("carCare.revision_total")}</span>
               <strong>{money(selected.total_amount)}</strong>
+              {canWrite && selected.source === "legacy" && (
+                <LegacyTotalEditor
+                  userId={user.id}
+                  carId={car.id}
+                  km={selected.km}
+                />
+              )}
             </div>
             {selected.source === "legacy" ? (
               <LegacyRevisionDetails
