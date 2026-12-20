@@ -7,6 +7,7 @@ import { carPlanState } from "../../lib/carMaintenance";
 import CarServiceForm from "./CarServiceForm";
 import CarPlanForm from "./CarPlanForm";
 import CarManualForm from "./CarManualForm";
+import CarManualImport from "./CarManualImport";
 import { CarDate, CarDocument, CarError } from "./CarCareUI";
 import "./CarCare.css";
 
@@ -56,6 +57,9 @@ export function CarPlanCard({ plan, canWrite, onRegister }) {
         <small>
           {t("carCare.source_page_value", { page: plan.source_page })}
         </small>
+      )}
+      {plan.usage_mode && (
+        <small>{t(`carCare.usage_${plan.usage_mode}`)}</small>
       )}
       {canWrite && (
         <button
@@ -321,6 +325,15 @@ export default function CarMaintenancePanel({
               >
                 {t(canWrite ? "carCare.add_manual" : "carCare.view_manuals")}
               </button>
+              {canWrite && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => setDialog({ type: "manual-import" })}
+                >
+                  {t("carCare.import_manual_plan")}
+                </button>
+              )}
             </section>
             <section className="glass-card car-care-total">
               <h3>{t("carCare.total_spent")}</h3>
@@ -345,6 +358,18 @@ export default function CarMaintenancePanel({
           catalog={catalog}
           onClose={() => setDialog(null)}
           onSaved={serviceSaved}
+        />
+      )}
+      {dialog?.type === "manual-import" && (
+        <CarManualImport
+          userId={user.id}
+          car={current}
+          plans={plans}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            refresh();
+          }}
         />
       )}
       {dialog?.type === "plan" && (

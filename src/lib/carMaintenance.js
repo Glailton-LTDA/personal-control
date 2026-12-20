@@ -160,6 +160,12 @@ export function carPlanPayload(items) {
       source_page: item.source_page
         ? carInteger(item.source_page, 10000, 1)
         : null,
+      ...(Object.hasOwn(item, "source_document_id")
+        ? { source_document_id: item.source_document_id || null }
+        : {}),
+      ...(Object.hasOwn(item, "usage_mode")
+        ? { usage_mode: item.usage_mode || null }
+        : {}),
       enabled: item.enabled !== false,
       reminders_enabled: item.reminders_enabled !== false,
       updated_at: new Date().toISOString(),
@@ -194,7 +200,7 @@ export function carPlanState(plan, today = carToday()) {
 }
 export function carErrorKey(error) {
   return typeof error?.message === "string" &&
-    /^carCare\.(duplicate_service|revision_limit|invalid_history_filter|invalid_number|invalid_amount|invalid_url|choose_services|invalid_date|invalid_text|interval_required|plan_limit|file_invalid|file_large|attachment_retry|auth_required|conflict)$/.test(
+    /^carCare\.(manual_import_limit|manual_processing|manual_unavailable|manual_extract_error|manual_existing_service|duplicate_service|revision_limit|invalid_history_filter|invalid_number|invalid_amount|invalid_url|choose_services|invalid_date|invalid_text|interval_required|plan_limit|file_invalid|file_large|attachment_retry|auth_required|conflict)$/.test(
       error.message,
     )
     ? error.message

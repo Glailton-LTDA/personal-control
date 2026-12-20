@@ -312,39 +312,15 @@ it("paginates legacy items within a chosen revision and saves comments/status wi
     queryKey: ["car-notifications", "owner"],
   });
 });
-it("keeps editing failures visible, allows cancel and does not treat legacy total rows as performed services", async () => {
-  api.listCarRevisionItems.mockResolvedValue({
-    rows: [
-      {
-        ...item,
-        description: "Custo Total da Revisão",
-        status: null,
-        completed: false,
-      },
-    ],
-    hasMore: false,
-  });
-  api.updateCarRevisionItem.mockRejectedValueOnce(new Error("private"));
-  mount(
-    <LegacyRevisionDetails userId="owner" carId="car" km={60000} canWrite />,
-  );
-  await screen.findByText("carCare.revision_total_record");
-  expect(screen.queryByText("carCare.revision_status_PENDING")).toBeNull();
-  fireEvent.click(
-    screen.getByRole("button", { name: "carCare.edit_revision_item" }),
-  );
-  expect(screen.queryByLabelText("carCare.revision_item_status")).toBeNull();
-  fireEvent.click(screen.getByText("common.save"));
-  await screen.findByRole("alert");
-  expect(api.updateCarRevisionItem).toHaveBeenLastCalledWith(
-    "owner",
-    "car",
-    "oil",
-    { notes: "Original item note" },
-  );
-  fireEvent.click(screen.getByText("common.cancel"));
-  expect(screen.queryByRole("textbox")).toBeNull();
+it("never renders a legacy financial total as a service, including cached responses from older clients", async () => {
+  api.listCarRevisionItems.mockResolvedValue({ rows: [{ ...item, description: " Custo Total da Revisão ", status: null }], hasMore: false });
+  mount(<LegacyRevisionDetails userId="owner" carId="car" km={60000} canWrite />);
+  await waitFor(() => expect(api.listCarRevisionItems).toHaveBeenCalled());
+  expect(screen.queryByText("carCare.revision_total_record")).not.toBeInTheDocument();
+  expect(screen.queryByText(" Custo Total da Revisão ")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "carCare.edit_revision_item" })).not.toBeInTheDocument();
 });
+
 it("shows empty history, pages backwards, handles server errors and retries", async () => {
   api.listCarRevisions
     .mockResolvedValueOnce({ rows: [group], hasMore: true })

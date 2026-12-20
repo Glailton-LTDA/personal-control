@@ -422,3 +422,7 @@ verify_jwt = false
 # Session validation is performed by auth.getUser before any email side effect.
 [functions.send-finance-email]
 verify_jwt = false
+
+# Explicit session and vehicle WRITE authorization precede every manual extraction.
+[functions.car-manual-extract]
+verify_jwt = false

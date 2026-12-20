@@ -95,6 +95,11 @@ beforeAll(async () => {
       "../../supabase/migrations/20261219114529_car_revision_services_workflow.sql",
     ),
   );
+  await pg.exec(
+    read(
+      "../../supabase/migrations/20261220034437_car_manual_import_and_revision_editing.sql",
+    ),
+  );
 }, 60000);
 afterAll(async () => pg?.close());
 beforeEach(async () => {
@@ -853,7 +858,10 @@ it("offers only names of performed services for copying, without old values, dat
     "insert into public.car_maintenance(car_id,description,km_milestone,status,completed,amount,notes) values($1,'Ignored',40000,'SKIPPED',false,100,'Private old note'),($1,'Custo Total da Revisão',40000,'DONE',true,900,'Total note'),($1,'Fallback',40000,null,true,22,'Old fallback note')",
     [CAR],
   );
-  await pg.query("insert into public.car_maintenance(car_id,description,km_milestone,status,completed) values($1,' fallback ',40000,'DONE',true),($1,' custo total da revisão ',40000,'DONE',true)",[CAR]);
+  await pg.query(
+    "insert into public.car_maintenance(car_id,description,km_milestone,status,completed) values($1,' fallback ',40000,'DONE',true),($1,' custo total da revisão ',40000,'DONE',true)",
+    [CAR],
+  );
   expect(await candidates("legacy", null, 40000)).toEqual([
     { description: "Fallback" },
     { description: "Synthetic service 1" },
@@ -1052,4 +1060,353 @@ it("does not expose revisions belonging to another car through the source select
     await denied(() => candidates(...args));
   await actor(B);
   await denied(() => candidates("service", SERVICE, null, 0, OTHER));
+});
+
+const DOC = "50000000-0000-4000-8000-000000000001";
+async function manualDoc(id = DOC, car = CAR) {
+  await pg.query(
+    "insert into public.car_documents(id,car_id,kind,file_name,storage_path,content_type,size_bytes,ready) values($1::uuid,$2::uuid,'manual','synthetic.pdf',($2::uuid)::text||'/'||($1::uuid)::text||'.pdf','application/pdf',12,true)",
+    [id, car],
+  );
+}
+async function financial(km = 60000) {
+  return (
+    await pg.query("select public.car_legacy_revision_financials($1,$2) data", [
+      CAR,
+      km,
+    ])
+  ).rows[0].data;
+}
+async function setTotal(value, version, km = 60000) {
+  return pg.query("select public.car_legacy_revision_set_total($1,$2,$3,$4)", [
+    CAR,
+    km,
+    value,
+    version,
+  ]);
+}
+async function claim(
+  request = "60000000-0000-4000-8000-000000000001",
+  mode = "normal",
+  doc = DOC,
+  car = CAR,
+  language = "pt",
+) {
+  return (
+    await pg.query(
+      "select public.car_manual_import_claim($1,$2,$3,$4,$5) data",
+      [car, doc, mode, language, request],
+    )
+  ).rows[0].data;
+}
+it("keeps financial totals out of every legacy services page and preserves their notes separately", async () => {
+  await legacyRows(25);
+  await pg.query(
+    "insert into public.car_maintenance(car_id,km_milestone,description,amount,notes) values($1,60000,' custo total da revisão ',900.10,'Historical financial note')",
+    [CAR],
+  );
+  const rows = (
+    await pg.query(
+      "select id,description from public.car_legacy_revision_items($1,60000,0)",
+      [CAR],
+    )
+  ).rows;
+  expect(rows).toHaveLength(21);
+  expect(
+    rows.every((r) => !r.description.toLowerCase().includes("total")),
+  ).toBe(true);
+  const snapshot = await financial();
+  expect(snapshot.amount).toBe("900.10");
+  expect(snapshot.notes).toEqual(["Historical financial note"]);
+  const overview = (
+    await pg.query("select public.car_maintenance_overview($1) data", [CAR])
+  ).rows[0].data;
+  expect(overview.total).toBe(900.1);
+});
+it("edits a separate legacy total once, preserves item amounts and detects concurrent edits", async () => {
+  await legacyRows(2);
+  const snapshot = await financial();
+  await setTotal("1234.56", snapshot.version);
+  expect((await financial()).amount).toBe("1234.56");
+  await denied(() => setTotal("1.00", snapshot.version));
+  expect(
+    (
+      await pg.query(
+        "select amount from public.car_maintenance where car_id=$1 and description<>'Custo Total da Revisão'",
+        [CAR],
+      )
+    ).rows,
+  ).toHaveLength(2);
+  const current = await financial();
+  for (const amount of ["-1", "1000000000", "1.001"])
+    await denied(() => setTotal(amount, current.version));
+});
+it("deletes the last old service while retaining its revision identity, date and full financial total", async () => {
+  await pg.query(
+    "insert into public.car_maintenance(id,car_id,km_milestone,description,amount,service_date,status,completed) values($1,$2,60000,'Oil',234.56,'2026-12-15','DONE',true)",
+    [SERVICE, CAR],
+  );
+  const stamp = (
+    await pg.query(
+      "select updated_at from public.car_maintenance where id=$1",
+      [SERVICE],
+    )
+  ).rows[0].updated_at;
+  await denied(() =>
+    pg.query(
+      "select public.car_legacy_revision_remove_service($1,60000,$2,$3)",
+      [CAR, SERVICE, "2000-01-01"],
+    ),
+  );
+  await pg.query(
+    "select public.car_legacy_revision_remove_service($1,60000,$2,$3)",
+    [CAR, SERVICE, stamp],
+  );
+  expect((await financial()).amount).toBe("234.56");
+  expect(
+    (
+      await pg.query(
+        "select id from public.car_legacy_revision_items($1,60000,0)",
+        [CAR],
+      )
+    ).rows,
+  ).toEqual([]);
+  const history = (
+    await pg.query(
+      "select item_count,total_amount,service_date::text from public.car_revision_history($1,0,'','all',null)",
+      [CAR],
+    )
+  ).rows;
+  expect(history).toEqual([
+    { item_count: 0, total_amount: "234.56", service_date: "2026-12-15" },
+  ]);
+  const total = (
+    await pg.query(
+      "select id,updated_at from public.car_maintenance where car_id=$1",
+      [CAR],
+    )
+  ).rows[0];
+  await denied(() =>
+    pg.query(
+      "select public.car_legacy_revision_remove_service($1,60000,$2,$3)",
+      [CAR, total.id, total.updated_at],
+    ),
+  );
+});
+it("authorizes legacy financial reads, edits and service deletion for accepted shares and rejects foreign users", async () => {
+  await legacyRows(1);
+  const snapshot = await financial();
+  const row = (
+    await pg.query(
+      "select id,updated_at from public.car_maintenance where car_id=$1",
+      [CAR],
+    )
+  ).rows[0];
+  await actor(B);
+  await denied(() => financial());
+  await denied(() => setTotal("5", snapshot.version));
+  await actor(A);
+  await pg.query(
+    "insert into public.car_shares(car_id,shared_by,shared_with_email,permission,status) values($1,$2,'b@example.test','READ','ACCEPTED')",
+    [CAR, A],
+  );
+  await actor(B);
+  expect((await financial()).version).toBe(snapshot.version);
+  await denied(() => setTotal("5", snapshot.version));
+  await denied(() =>
+    pg.query(
+      "select public.car_legacy_revision_remove_service($1,60000,$2,$3)",
+      [CAR, row.id, row.updated_at],
+    ),
+  );
+  await actor(A);
+  await pg.query(
+    "update public.car_shares set permission='WRITE' where car_id=$1",
+    [CAR],
+  );
+  await actor(B);
+  await setTotal("5", snapshot.version);
+  expect((await financial()).amount).toBe("5.00");
+});
+it("claims extraction atomically, blocks duplicate in-flight work and reuses completed results before charging budget", async () => {
+  await manualDoc();
+  const first = await claim();
+  expect(first).toMatchObject({
+    state: "new",
+    storage_path: `${CAR}/${DOC}.pdf`,
+    size_bytes: 12,
+  });
+  const another = await claim("60000000-0000-4000-8000-000000000002");
+  expect(another.state).toBe("processing");
+  expect(another.id).toBe(first.id);
+  await admin();
+  await pg.query(
+    "update public.car_manual_imports set state='completed',result=$2 where id=$1",
+    [
+      first.id,
+      JSON.stringify({
+        vehicle_match: true,
+        vehicle_note: "Synthetic",
+        items: [],
+      }),
+    ],
+  );
+  await actor();
+  const cached = await claim("60000000-0000-4000-8000-000000000003");
+  expect(cached.state).toBe("completed");
+  expect(cached.result.items).toEqual([]);
+  expect(
+    (await pg.query("select id from public.car_manual_imports")).rows,
+  ).toHaveLength(1);
+  await denied(() =>
+    pg.query("update public.car_manual_imports set result='{}' where id=$1", [
+      first.id,
+    ]),
+  );
+  await denied(() => claim(first.id, "severe"));
+});
+it("bounds extraction budgets by user, validates document ownership and refuses READ/revoked access", async () => {
+  await manualDoc();
+  await actor(B);
+  await denied(() => claim());
+  await actor(A);
+  await pg.query(
+    "insert into public.car_shares(car_id,shared_by,shared_with_email,permission,status) values($1,$2,'b@example.test','READ','ACCEPTED')",
+    [CAR, A],
+  );
+  await actor(B);
+  await denied(() => claim());
+  await actor(A);
+  for (let i = 1; i <= 3; i++) {
+    const job = await claim(`60000000-0000-4000-8000-00000000000${i}`);
+    await admin();
+    await pg.query(
+      "update public.car_manual_imports set state='failed' where id=$1",
+      [job.id],
+    );
+    await actor();
+  }
+  await denied(() => claim("60000000-0000-4000-8000-000000000004"));
+  await denied(() => claim("60000000-0000-4000-8000-000000000005", "wrong"));
+  await denied(() =>
+    claim("60000000-0000-4000-8000-000000000006", "normal", DOC, OTHER),
+  );
+});
+it("persists exact manual provenance and refuses receipt or cross-car document references", async () => {
+  await manualDoc();
+  await pg.query(
+    "update public.car_plan_items set source_document_id=$2,source_page=8,usage_mode='severe' where id=$1",
+    [PLAN, DOC],
+  );
+  const plan = (
+    await pg.query(
+      "select source_document_id,usage_mode from public.car_plan_status where id=$1",
+      [PLAN],
+    )
+  ).rows[0];
+  expect(plan).toEqual({ source_document_id: DOC, usage_mode: "severe" });
+  await denied(() =>
+    pg.query(
+      "update public.car_plan_items set source_document_id=$2 where id=$1",
+      [PLAN2, "50000000-0000-4000-8000-000000000099"],
+    ),
+  );
+  await denied(() =>
+    pg.query(
+      "update public.car_plan_items set usage_mode='racing' where id=$1",
+      [PLAN],
+    ),
+  );
+  const overview = (
+    await pg.query("select public.car_maintenance_overview($1) data", [CAR])
+  ).rows[0].data;
+  expect(overview.plans.find((p) => p.id === PLAN)).toMatchObject({
+    source_document_id: DOC,
+    source_page: 8,
+    usage_mode: "severe",
+  });
+});
+
+it("enforces the rolling monthly extraction cap and isolates the budget of accepted writers", async () => {
+  await manualDoc();
+  await admin();
+  await pg.query(
+    "insert into public.car_manual_imports(id,user_id,car_id,document_id,mode,context,state,created_at) select ('70000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,$1,$2,$3,'normal','{}','failed',now()-interval '2 days' from generate_series(1,20) n",
+    [A, CAR, DOC],
+  );
+  await actor();
+  await denied(() => claim("60000000-0000-4000-8000-000000000021"));
+  await admin();
+  await pg.query(
+    "update public.car_manual_imports set created_at=now()-interval '31 days' where id='70000000-0000-4000-8000-000000000001'",
+  );
+  await actor();
+  expect((await claim("60000000-0000-4000-8000-000000000021")).state).toBe(
+    "new",
+  );
+  await pg.query(
+    "insert into public.car_shares(car_id,shared_by,shared_with_email,permission,status) values($1,$2,'b@example.test','WRITE','ACCEPTED')",
+    [CAR, A],
+  );
+  await actor(B);
+  const writer = await claim("60000000-0000-4000-8000-000000000099");
+  expect(writer.state).toBe("new");
+  expect(
+    (await pg.query("select id from public.car_manual_imports")).rows,
+  ).toHaveLength(1);
+  await actor(A);
+  await pg.query("delete from public.car_shares where car_id=$1", [CAR]);
+  await actor(B);
+  await denied(() => claim(writer.id));
+  expect(
+    (await pg.query("select id from public.car_manual_imports")).rows,
+  ).toEqual([]);
+});
+it("keeps all public mutation and import RPCs invoker-only and unreachable by anon, with a narrowly authorized private quota helper", async () => {
+  const rows = (
+    await pg.query(
+      "select p.proname,p.prosecdef,has_function_privilege('anon',p.oid,'EXECUTE') as anon_execute from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('car_legacy_revision_items','car_legacy_revision_financials','car_legacy_revision_set_total','car_legacy_revision_remove_service','car_manual_import_claim')",
+    )
+  ).rows;
+  expect(rows).toHaveLength(5);
+  expect(
+    rows.every((r) => r.prosecdef === false && r.anon_execute === false),
+  ).toBe(true);
+  const helper = (
+    await pg.query(
+      "select p.prosecdef,p.proconfig,has_function_privilege('anon',p.oid,'EXECUTE') as anon_execute from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='pc_security' and p.proname='car_manual_import_claim'",
+    )
+  ).rows[0];
+  expect(helper).toMatchObject({ prosecdef: true, anon_execute: false });
+  expect(helper.proconfig).toContain('search_path=""');
+  await manualDoc();
+  await denied(() =>
+    pg.query(
+      "insert into public.car_manual_imports(id,user_id,car_id,document_id,mode,context,state) values('60000000-0000-4000-8000-000000000098',$1,$2,$3,'normal','{}','completed')",
+      [A, CAR, DOC],
+    ),
+  );
+  await pg.exec("reset role;set role anon;set request.jwt.claim.sub='';");
+  await denied(() => claim());
+  await denied(() => financial());
+});
+
+it("deletes pre-upgrade services with null timestamps while preserving their historical total", async () => {
+  await pg.query(
+    "insert into public.car_maintenance(id,car_id,km_milestone,description,amount,updated_at) values($1,$2,60000,'Old oil',25.10,null)",
+    [SERVICE, CAR],
+  );
+  await pg.query(
+    "select public.car_legacy_revision_remove_service($1,60000,$2,null)",
+    [CAR, SERVICE],
+  );
+  expect((await financial()).amount).toBe("25.10");
+  expect(
+    (
+      await pg.query(
+        "select id from public.car_legacy_revision_items($1,60000,0)",
+        [CAR],
+      )
+    ).rows,
+  ).toEqual([]);
 });

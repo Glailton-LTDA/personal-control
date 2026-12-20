@@ -48,7 +48,7 @@ describe('treatment list with real hooks and service envelope', () => {
     listTreatments.mockResolvedValue({ error: 'not_found_or_forbidden' });
     treatmentDashboard.mockResolvedValue({ error: 'invalid_timezone' });
     render(<TreatmentList userId="owner" navigate={vi.fn()} />, { wrapper });
-    expect(await screen.findAllByRole('alert', {}, { timeout: 4000 })).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2), { timeout: 4000 });
     fireEvent.click(screen.getAllByRole('button', { name: 'health.retry' })[0]);
   });
 });

@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.19.0] - 2026-12-20
+
+- Meus Carros: importação assistida do plano de manutenção por PDF, com seleção e correção dos serviços, condição de uso, página e referência ao manual.
+- Extração sob demanda pela IA já configurada, com autenticação, permissões por veículo, cache de resultados e limites de uso.
+- Exclusão confirmada de serviços dentro de revisões novas e antigas, preservando o total e os comprovantes.
+- Valor total das revisões antigas separado dos serviços, com edição própria e detecção de concorrência; resumo financeiro evita dupla contagem.
+- Traduções PT/EN/ES e migration `20261220034437_car_manual_import_and_revision_editing.sql`; publicar a migration e a função `car-manual-extract` antes do frontend.
+
 ## [2.18.0] - 2026-12-19
 
 - Meus Carros: revisão criada como registro próprio, com inclusão e edição dos serviços dentro dela.
