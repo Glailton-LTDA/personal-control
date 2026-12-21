@@ -44,12 +44,14 @@ async function mockTreatments(page, theme) {
       scheduled_at: instant(today, times.first),
       status: "taken",
       record_version: 1,
+      taken_at: instant(today, times.first),
       planned_amount: "1 gota",
     },
     {
       scheduled_at: lateInstant,
       status: taken ? "taken" : "missed",
       record_version: version,
+      taken_at: taken ? new Date().toISOString() : null,
       planned_amount: "1 gota",
     },
     {
@@ -79,6 +81,8 @@ async function mockTreatments(page, theme) {
       anchor_at: instant(day(-2), times.first),
       duration_kind: "finite",
       duration_days: 4,
+      end_exclusive_at: instant(day(2), "00:00"),
+      effective_from: instant(day(-2), "00:00"),
     },
     today: { planned: 3, taken: taken ? 2 : 1, slots: slots() },
     next_at: instant(today, times.future),
@@ -132,7 +136,7 @@ async function mockTreatments(page, theme) {
     if (name === "health_treatment_detail")
       data = {
         medication: finite(),
-        schedule: finite().schedule,
+        schedule: { ...finite().schedule, last_slot: instant(day(1), times.future) },
         stats: {
           total_predicted: 12,
           taken_total: taken ? 8 : 7,
@@ -148,8 +152,13 @@ async function mockTreatments(page, theme) {
       data = {
         days: [
           { date: day(-2), slots: [{ status: "taken" }] },
-          { date: day(-1), slots: [{ status: "taken" }] },
+          { date: day(-1), slots: [
+            { ...slots()[0], scheduled_at: instant(day(-1), times.first), taken_at: instant(day(-1), times.first) },
+            { ...slots()[1], scheduled_at: instant(day(-1), times.late), status: "skipped", taken_at: null, record_version: 1 },
+            { ...slots()[1], scheduled_at: instant(day(-1), times.future), status: "missed", taken_at: null, record_version: 0 },
+          ] },
           { date: today, slots: slots() },
+          { date: day(1), slots: slots().map(slot => ({ ...slot, scheduled_at: instant(day(1), slot.scheduled_at === lateInstant ? times.late : slot.scheduled_at === instant(today, times.first) ? times.first : times.future), status: "scheduled", taken_at: null, record_version: 0 })) },
         ],
       };
     if (name === "health_treatment_history")
@@ -171,8 +180,14 @@ async function mockTreatments(page, theme) {
   await page.goto("/health/medications");
   await expect(
     page.getByRole("button", { name: "Tobrex", exact: true }),
-  ).toBeVisible();
-  return { requests, writes, times, lateInstant };
+  ).toBeVisible({ timeout: 30000 });
+  const label = date => new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+  return {
+    requests, writes, times, lateInstant,
+    today: label(today), yesterday: label(day(-1)), tomorrow: label(day(1)),
+    yesterdayOffset: day(-1).slice(0, 7) === today.slice(0, 7) ? 0 : -1,
+    tomorrowOffset: day(1).slice(0, 7) === today.slice(0, 7) ? 0 : 1,
+  };
 }
 
 async function fits(page, width) {
@@ -189,6 +204,7 @@ test.describe("medical guide visual refresh", { tag: "@responsive" }, () => {
     [320, "light"],
     [768, "dark"],
     [1440, "light"],
+    [1024, "dark"],
     [390, "dark"],
   ]) {
     test(`medication progress and dose actions fit ${width}px in ${theme}`, async ({
@@ -203,7 +219,7 @@ test.describe("medical guide visual refresh", { tag: "@responsive" }, () => {
         dialogs.push(dialog.type());
         dialog.dismiss();
       });
-      const { requests, writes, times, lateInstant } = await mockTreatments(
+      const { requests, writes, times, lateInstant, today, yesterday, tomorrow, yesterdayOffset, tomorrowOffset } = await mockTreatments(
         page,
         theme,
       );
@@ -230,9 +246,11 @@ test.describe("medical guide visual refresh", { tag: "@responsive" }, () => {
       expect(
         requests.filter((r) => r.name === "health_treatment_list").length,
       ).toBeLessThanOrEqual(2);
+      await expect(card.getByText("Última dose prevista", { exact: true })).toBeVisible();
+      await expect(card.getByText("Fim do período", { exact: true })).toBeVisible();
       await fits(page, width);
       await page.screenshot({
-        path: `/tmp/health-refresh-list-${width}-${theme}.png`,
+        path: `artifacts/medical-treatment-2.20/health-refresh-list-${width}-${theme}.png`,
       });
       await card
         .getByRole("button", { name: `${times.late} — Atrasada`, exact: true })
@@ -277,7 +295,7 @@ test.describe("medical guide visual refresh", { tag: "@responsive" }, () => {
           }),
         ).toBeInViewport({ ratio: 1 });
       await page.screenshot({
-        path: `/tmp/health-refresh-detail-${width}-${theme}.png`,
+        path: `artifacts/medical-treatment-2.20/health-refresh-detail-${width}-${theme}.png`,
       });
       await page
         .getByRole("button", { name: `${times.late} — Atrasada`, exact: true })
@@ -294,11 +312,45 @@ test.describe("medical guide visual refresh", { tag: "@responsive" }, () => {
       ).toHaveAttribute("data-day-state", "partial");
       await fits(page, width);
       await page.screenshot({
-        path: `/tmp/health-refresh-calendar-${width}-${theme}.png`,
+        path: `artifacts/medical-treatment-2.20/health-refresh-calendar-${width}-${theme}.png`,
       });
-      const calendarReads = requests.filter(
+      let calendarReads = requests.filter(
         (r) => r.name === "health_treatment_calendar",
       ).length;
+      let visibleMonth = 0;
+      const selectDate = async (date, offset = 0) => {
+        while (visibleMonth !== offset) {
+          const forward = visibleMonth < offset;
+          await page.getByRole("button", { name: forward ? "Próximo mês" : "Mês anterior", exact: true }).click();
+          visibleMonth += forward ? 1 : -1;
+        }
+        const button = page.locator(".health-treatment-calendar").getByRole("button", { name: new RegExp(date) });
+        await expect(button).toBeVisible();
+        const reads = requests.filter(r => r.name === "health_treatment_calendar").length;
+        await button.click();
+        expect(requests.filter(r => r.name === "health_treatment_calendar")).toHaveLength(reads);
+        return page.getByRole("region", { name: `Doses de ${date}`, exact: true });
+      };
+      const past = await selectDate(yesterday, yesterdayOffset);
+      await expect(past.getByRole("listitem")).toHaveCount(3);
+      await expect(past.getByText("Tomada", { exact: true })).toBeVisible();
+      await expect(past.getByText("Não tomada", { exact: true })).toBeVisible();
+      await expect(past.getByText("Sem registro", { exact: true })).toBeVisible();
+      await fits(page, width);
+      await page.screenshot({ path: `artifacts/medical-treatment-2.20/selected-past-${width}-${theme}.png` });
+      const future = await selectDate(tomorrow, tomorrowOffset);
+      await expect(future.getByRole("listitem")).toHaveCount(3);
+      await expect(future.getByRole("button")).toHaveCount(0);
+      const selectedToday = await selectDate(today);
+      await expect(selectedToday.getByRole("listitem")).toHaveCount(3);
+      const late = selectedToday.getByRole("listitem").nth(1);
+      await late.getByRole("button", { name: "Desfazer registro", exact: true }).click();
+      await expect(late.getByText("Sem registro", { exact: true })).toBeVisible();
+      await late.getByRole("button", { name: "Registrar dose tomada", exact: true }).click();
+      await expect(late.getByText("Tomada", { exact: true })).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(dialogs).toEqual([]);
+      calendarReads = requests.filter(r => r.name === "health_treatment_calendar").length;
       await page
         .getByRole("button", { name: "Histórico", exact: true })
         .click();
@@ -313,7 +365,7 @@ test.describe("medical guide visual refresh", { tag: "@responsive" }, () => {
       ).toHaveLength(calendarReads);
       await fits(page, width);
       await page.screenshot({
-        path: `/tmp/health-refresh-history-${width}-${theme}.png`,
+        path: `artifacts/medical-treatment-2.20/health-refresh-history-${width}-${theme}.png`,
       });
     });
   }

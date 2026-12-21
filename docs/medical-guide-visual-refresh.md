@@ -2,6 +2,8 @@
 
 Versão 2.17.0. Evolução visual da lista de medicamentos, da aba Hoje e dos detalhes de tratamento. Não há migration, tabelas novas ou alteração da prescrição e de suas regras de encerramento.
 
+A evolução 2.20.0 está documentada em [Término do tratamento e doses no calendário](medical-treatment-timing-and-calendar.md).
+
 ## Leitura e ações
 
 - Na lista, cada tratamento finito mostra doses tomadas/previstas, uma barra correspondente a essa fração e, quando o período está disponível, o dia do ciclo em um indicador separado. O tempo transcorrido não preenche a barra de doses.

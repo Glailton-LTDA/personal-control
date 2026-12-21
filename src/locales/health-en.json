@@ -357,7 +357,17 @@
     "day_pending": "Overdue",
     "day_skipped": "Skipped",
     "day_future": "Future",
-    "day_empty": "No doses"
+    "day_empty": "No doses",
+    "treatment_timing": "Treatment dates",
+    "last_dose_label": "Last scheduled dose",
+    "schedule_start": "Schedule start",
+    "period_end": "End of period",
+    "period_and_doses_hint": "The treatment period and doses taken are tracked separately. Unrecorded doses do not extend the period.",
+    "calendar_doses_on": "Doses for {{date}}",
+    "calendar_doses_unavailable": "Doses could not be loaded. Retry using the calendar.",
+    "calendar_status_count": "{{status}}: {{count, number}}",
+    "dose_unrecorded": "Unrecorded",
+    "dose_unrecorded_hint": "Past times without a record do not confirm whether a dose was taken. You can update the record below."
   },
   "nav": {
     "health": "Medical guide",

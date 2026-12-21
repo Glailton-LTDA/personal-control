@@ -45,7 +45,11 @@ describe('treatment form with real mutation hook', () => {
     const { saved } = setup(); fill();
     fireEvent.change(screen.getByLabelText('health.treatment_anchor_time'), {target:{value:'06:00'}});
     expect(screen.getByText('health.predicted_doses:21')).toBeVisible();
-    expect(screen.getByText(/health.last_dose:.*Nov 18, 2026/)).toBeVisible();
+    const timing = screen.getByRole('region', { name: 'health.treatment_timing' });
+    expect(timing).toHaveTextContent('health.last_dose_label');
+    expect(timing).toHaveTextContent(/Nov 18, 2026/);
+    expect(timing).toHaveTextContent('health.period_end');
+    expect(timing).toHaveTextContent(/Nov 19, 2026/);
     expect(screen.queryByRole('textbox', { name: /timezone/i })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('health.treatment_dose', { exact: true })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'health.save' }));

@@ -1,5 +1,6 @@
 import useDoseToggle from "../../hooks/useDoseToggle";
 import TreatmentProgress from "./TreatmentProgress";
+import TreatmentTiming from "./TreatmentTiming";
 import TreatmentDoseButtons from "./TreatmentDoseButtons";
 import TreatmentCalendarGrid, {
   TreatmentCalendarLegend,
@@ -10,7 +11,7 @@ import {
 } from "../../lib/treatmentPresentation";
 import { treatmentDisplayStatus } from "../../lib/treatmentLifecycle";
 import HealthActions from "./HealthActions";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ArrowLeft,
   Calendar,
@@ -51,7 +52,7 @@ import {
 
 const STATUS = {
   scheduled: "scheduled",
-  missed: "treatment_overdue",
+  missed: "dose_unrecorded",
   taken: "status_taken",
   skipped: "status_skipped",
   canceled: "status_cancelled",
@@ -67,6 +68,7 @@ export default function TreatmentDetail({
   const [tab, setTab] = useState("summary");
   const [monthOffset, setMonthOffset] = useState(0);
   const [selectedDay, setSelectedDay] = useState(null);
+  const dayPanel = useRef(null);
   const [filter, setFilter] = useState("all");
   const [cursors, setCursors] = useState([null]);
   const [recording, setRecording] = useState(null);
@@ -242,7 +244,10 @@ export default function TreatmentDetail({
   const displayStatus = treatmentDisplayStatus(medication);
   const periodEnded = displayStatus === "period_ended";
   const days = calendar.data?.days || [];
-  const chosen = days.find((day) => day.date === (selectedDay || today));
+  const activeDay = selectedDay >= start && selectedDay <= end
+    ? selectedDay
+    : today >= start && today <= end ? today : start;
+  const chosen = days.find((day) => day.date === activeDay);
   const regularity = stats?.due_recent
     ? Math.round((stats.taken_due / stats.due_recent) * 100)
     : null;
@@ -325,6 +330,7 @@ export default function TreatmentDetail({
       {periodEnded && (
         <p className="health-muted">{t("health.period_ended_hint")}</p>
       )}
+      <TreatmentTiming schedule={schedule} />
       {(error || dose.error) && !recording && !stateAction && (
         <p role="alert" className="health-error">
           {t(`health.${error || dose.error}`, {
@@ -372,20 +378,25 @@ export default function TreatmentDetail({
                 },
               }}
             />
-            <dl className="health-treatment-metrics">
-              {[
-                ["treatment_taken", stats?.taken_total, "taken"],
-                ["treatment_skipped", stats?.skipped_total, "skipped"],
-                ["treatment_overdue", stats?.overdue, "missed"],
-              ].map(([key, value, status]) => (
-                <div key={key} className={`health-metric-${status}`}>
-                  <dt>{t(`health.${key}`)}</dt>
-                  <dd>{value || 0}</dd>
-                </div>
-              ))}
-            </dl>
             <details className="health-regularity">
               <summary>{t("health.regularity")}</summary>
+              {schedule?.duration_kind === "finite" && (
+                <p className="health-muted health-treatment-period-hint">
+                  {t("health.period_and_doses_hint")}
+                </p>
+              )}
+              <dl className="health-treatment-metrics">
+                {[
+                  ["treatment_taken", stats?.taken_total, "taken"],
+                  ["treatment_skipped", stats?.skipped_total, "skipped"],
+                  ["treatment_overdue", stats?.overdue, "missed"],
+                ].map(([key, value, status]) => (
+                  <div key={key} className={`health-metric-${status}`}>
+                    <dt>{t(`health.${key}`)}</dt>
+                    <dd>{value || 0}</dd>
+                  </div>
+                ))}
+              </dl>
               <p>
                 {regularity == null
                   ? t("health.no_elapsed_doses")
@@ -454,7 +465,7 @@ export default function TreatmentDetail({
                   <dd>{localDateLabel(medication.starts_on)}</dd>
                 </div>
               )}
-              {medication.ends_on && (
+              {medication.ends_on && !schedule?.end_exclusive_at && (
                 <div>
                   <dt>{t("health.ends_on")}</dt>
                   <dd>{localDateLabel(medication.ends_on)}</dd>
@@ -466,9 +477,6 @@ export default function TreatmentDetail({
               <p>
                 {t("health.first_dose", { date: date(schedule.anchor_at) })}
               </p>
-            )}
-            {schedule?.last_slot && (
-              <p>{t("health.last_dose", { date: date(schedule.last_slot) })}</p>
             )}
             {medication.notes && (
               <p className="health-text">{medication.notes}</p>
@@ -525,17 +533,46 @@ export default function TreatmentDetail({
                   days={days}
                   from={start}
                   to={end}
-                  selected={selectedDay || today}
-                  onSelect={setSelectedDay}
+                  selected={activeDay}
+                  onSelect={(day) => {
+                    setSelectedDay(day);
+                    if (window.matchMedia("(max-width: 900px)").matches) {
+                      dayPanel.current?.scrollIntoView({ block: "start", behavior: "auto" });
+                    }
+                  }}
                 />
                 <TreatmentCalendarLegend />
               </>
             )}
           </section>
-          <section className="health-section health-calendar-day-details">
-            <h3>{localDateLabel(selectedDay || today)}</h3>
-            {chosen?.slots?.length ? (
-              <ul className="health-list">{chosen.slots.map(renderSlot)}</ul>
+          <section
+            ref={dayPanel}
+            className="health-section health-calendar-day-details"
+            aria-label={t("health.calendar_doses_on", { date: localDateLabel(activeDay) })}
+            aria-busy={calendar.isLoading || calendar.isFetching || false}
+          >
+            <h3>{t("health.calendar_doses_on", { date: localDateLabel(activeDay) })}</h3>
+            {calendar.isLoading ? (
+              <p role="status">{t("health.loading")}</p>
+            ) : calendar.isError ? (
+              <p>{t("health.calendar_doses_unavailable")}</p>
+            ) : chosen?.slots?.length ? (
+              <>
+                <div className="health-calendar-day-counts">
+                  {["taken", "scheduled", "missed", "skipped", "canceled"].map((status) => {
+                    const count = chosen.slots.filter((slot) => slot.status === status).length;
+                    return count > 0 && (
+                      <span key={status} className={`health-status health-status-${status}`}>
+                        {t("health.calendar_status_count", { count, status: t(`health.${STATUS[status]}`) })}
+                      </span>
+                    );
+                  })}
+                </div>
+                {chosen.slots.some((slot) => slot.status === "missed") && (
+                  <p className="health-muted">{t("health.dose_unrecorded_hint")}</p>
+                )}
+                <ul className="health-list">{chosen.slots.map(renderSlot)}</ul>
+              </>
             ) : (
               <p>{t("health.treatment_no_slots")}</p>
             )}

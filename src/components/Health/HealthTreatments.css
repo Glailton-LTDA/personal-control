@@ -202,6 +202,76 @@
 .health-medication-ended {
   grid-column: 1 / -1;
 }
+.health-medication-cycle,
+.health-treatment-timing {
+  display: grid;
+  min-width: 0;
+  gap: 0.65rem;
+}
+.health-treatment-timing {
+  padding: 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--health-accent) 30%, var(--glass-border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--health-accent) 7%, var(--bg-card));
+  overflow-wrap: anywhere;
+}
+.health-treatment-last-planned {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--health-accent);
+}
+.health-treatment-timing span,
+.health-treatment-timing dt {
+  font-size: 0.75rem;
+}
+.health-treatment-last-planned strong {
+  font-size: 1.1rem;
+}
+.health-treatment-timing dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem 1.5rem;
+  margin: 0;
+}
+.health-treatment-timing dl > div {
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+}
+.health-treatment-timing dt {
+  color: var(--text-muted);
+}
+.health-treatment-timing dd {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.health-treatment-timing-compact {
+  padding: 0.65rem;
+  gap: 0.5rem;
+}
+.health-treatment-timing-compact dl {
+  grid-template-columns: minmax(0, 1fr);
+}
+.health-treatment-timing-compact strong {
+  font-size: 0.9rem;
+}
+.health-treatment-period-hint,
+.health-calendar-day-details > .health-muted {
+  font-size: 0.8rem;
+}
+.health-calendar-day-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.health-calendar-day-details {
+  scroll-margin-top: 8rem;
+}
+.health-guide .health-status-scheduled {
+  color: var(--health-future);
+  background: color-mix(in srgb, var(--health-future) 10%, var(--bg-card));
+}
 .health-guide .health-dose-buttons {
   gap: 0.5rem;
 }

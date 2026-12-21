@@ -15,7 +15,6 @@ import {
   formatLocalDate,
   countSlots,
   pastDoseCount,
-  buildSlots,
 } from "../../lib/treatmentEngine";
 import {
   DOSE_UNITS,
@@ -26,6 +25,7 @@ import {
 } from "../../lib/doseUnits";
 import { useSaveTreatment } from "../../hooks/useTreatments";
 import { HealthLinkSelect, HealthModal, HealthLoading } from "./HealthUI";
+import TreatmentTiming from "./TreatmentTiming";
 
 function initialForm(record, defaults) {
   const schedule = record?.schedule || {};
@@ -118,21 +118,6 @@ function TreatmentFormFields({ userId, record, onClose, onSaved, defaults }) {
       Math.max(Date.now(), new Date(first).getTime()),
     );
   }, [schedule]);
-  const last = useMemo(() => {
-    if (!schedule?.end_exclusive_at) return null;
-    const values = buildSlots(
-      schedule,
-      new Date(new Date(schedule.end_exclusive_at).getTime() - 8 * 86400000),
-      schedule.end_exclusive_at,
-    );
-    return values.at(-1);
-  }, [schedule]);
-  const date = (value) =>
-    new Intl.DateTimeFormat(i18n.language, {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: form.timezone,
-    }).format(new Date(value));
   const close = () => {
     if (
       !save.isPending &&
@@ -382,9 +367,7 @@ function TreatmentFormFields({ userId, record, onClose, onSaved, defaults }) {
             ) : (
               <p>{t("health.predicted_doses", { count: total || 0 })}</p>
             )}
-            {last != null && (
-              <p>{t("health.last_dose", { date: date(last) })}</p>
-            )}
+            <TreatmentTiming schedule={schedule} />
             <p className="health-muted">
               {t("health.timezone_snapshot", { timezone: form.timezone })}
             </p>

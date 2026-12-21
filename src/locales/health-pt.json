@@ -357,7 +357,17 @@
     "day_pending": "Atrasadas",
     "day_skipped": "Não tomada",
     "day_future": "Futura",
-    "day_empty": "Sem doses"
+    "day_empty": "Sem doses",
+    "treatment_timing": "Datas do tratamento",
+    "last_dose_label": "Última dose prevista",
+    "schedule_start": "Início da agenda",
+    "period_end": "Fim do período",
+    "period_and_doses_hint": "O prazo do tratamento e as doses tomadas são acompanhamentos separados. Doses sem registro não prolongam o período.",
+    "calendar_doses_on": "Doses de {{date}}",
+    "calendar_doses_unavailable": "Não foi possível carregar as doses. Tente novamente pelo calendário.",
+    "calendar_status_count": "{{status}}: {{count, number}}",
+    "dose_unrecorded": "Sem registro",
+    "dose_unrecorded_hint": "Horários passados sem registro não confirmam que a dose foi ou não tomada. Você pode atualizar o registro abaixo."
   },
   "nav": {
     "health": "Guia médico",

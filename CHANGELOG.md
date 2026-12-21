@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.20.0] - 2026-12-21
+
+- Guia médico: última dose prevista e fim exato do período destacados com data e horário na lista, nos detalhes e na prévia do tratamento.
+- Calendário: lista de todas as doses do dia selecionado, contadores por status e registro/desfazer com um clique; distinção entre dose sem registro e explicitamente não tomada.
+- Seleção de datas reutiliza os dados do mês e mantém carregamento, erro e troca de mês consistentes, inclusive na virada do ano.
+- Período do tratamento e doses tomadas permanecem independentes; doses sem registro não estendem o prazo. Traduções PT/EN/ES e layouts responsivos, sem migration.
+
 ## [2.19.0] - 2026-12-20
 
 - Meus Carros: importação assistida do plano de manutenção por PDF, com seleção e correção dos serviços, condição de uso, página e referência ao manual.
