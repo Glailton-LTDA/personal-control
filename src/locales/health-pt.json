@@ -367,7 +367,9 @@
     "calendar_doses_unavailable": "Não foi possível carregar as doses. Tente novamente pelo calendário.",
     "calendar_status_count": "{{status}}: {{count, number}}",
     "dose_unrecorded": "Sem registro",
-    "dose_unrecorded_hint": "Horários passados sem registro não confirmam que a dose foi ou não tomada. Você pode atualizar o registro abaixo."
+    "dose_unrecorded_hint": "Horários passados sem registro não confirmam que a dose foi ou não tomada. Você pode atualizar o registro abaixo.",
+    "treatment_mark_not_taken": "Marcar como não tomada",
+    "treatment_reset_dose": "Limpar registro"
   },
   "nav": {
     "health": "Guia médico",

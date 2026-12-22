@@ -48,11 +48,11 @@ describe('treatment detail actions and views', () => {
   expect(record.mock.calls[0][0].options.takenAt).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'health.cancel' })); expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  });
- it('undoes taken or skipped with the server version and reports an error', async () => {
-  undo.mockRejectedValueOnce(new Error('version_conflict')); setup(); fireEvent.click(screen.getByRole('button', { name: 'health.treatment_history' }));
-  fireEvent.click(screen.getByRole('button', { name: 'health.treatment_undo_dose' }));
+ it('marks a taken dose as skipped with the server version and reports an error', async () => {
+  record.mockRejectedValueOnce(new Error('version_conflict')); setup(); fireEvent.click(screen.getByRole('button', { name: 'health.treatment_history' }));
+  fireEvent.click(screen.getByRole('button', { name: 'health.treatment_mark_not_taken' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('health.version_conflict');
-  expect(undo).toHaveBeenCalledWith(expect.objectContaining({ medicationId: 'm1', scheduledAt: slots[1].scheduled_at, expectedVersion: 1, requestId: expect.any(String) })); expect(window.confirm).not.toHaveBeenCalled();
+  expect(record).toHaveBeenCalledWith(expect.objectContaining({ medicationId: 'm1', status:'skipped', scheduledAt: slots[1].scheduled_at, options:expect.objectContaining({expectedVersion:1,takenAt:null}), requestId: expect.any(String) })); expect(window.confirm).not.toHaveBeenCalled();
  });
  it('passes the full immutable schedule and owner links to edit', () => {
   const { navigate, onForm } = setup();
@@ -74,7 +74,7 @@ describe('treatment detail actions and views', () => {
  it('renders a monthly calendar, selects a day and navigates months', () => {
   setup(); fireEvent.click(screen.getByRole('button', { name: 'health.treatment_calendar' }));
   expect(screen.getByText('November 2026')).toBeVisible(); fireEvent.click(screen.getByRole('button', { name: 'health.calendar_day_summary:Nov 12, 2026' }));
-  expect(screen.getByText('health.dose_unrecorded')).toBeVisible();
+  expect(screen.getByText('health.dose_overdue')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'health.next_month' })); expect(screen.getByText('December 2026')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'health.previous_month' })); expect(screen.getByText('November 2026')).toBeVisible();
  });

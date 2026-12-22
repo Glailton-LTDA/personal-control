@@ -79,12 +79,24 @@ export function treatmentDayState(slots = []) {
   return "future";
 }
 
-export function doseCanToggle(slot, readOnly = false, now = Date.now()) {
+export function doseDisplayStatus(slot, now = Date.now()) {
+  if (["scheduled", "missed"].includes(slot.status)) {
+    return Date.parse(slot.scheduled_at) > now ? "scheduled" : "missed";
+  }
+  return slot.status;
+}
+
+export function doseCycleActionKey(slot) {
+  if (slot.status === "taken") return "health.treatment_mark_not_taken";
+  if (slot.status === "skipped") return "health.treatment_reset_dose";
+  return "health.treatment_record_dose";
+}
+
+export function doseCanToggle(slot, readOnly = false) {
   return (
     !readOnly &&
     ["taken", "skipped", "missed", "scheduled"].includes(slot.status) &&
-    Number.isFinite(Date.parse(slot.scheduled_at)) &&
-    Date.parse(slot.scheduled_at) <= now
+    Number.isFinite(Date.parse(slot.scheduled_at))
   );
 }
 

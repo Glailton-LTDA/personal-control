@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.20.1] - 2026-12-22
+
+- Guia médico: toque na dose alterna entre tomada, não tomada e sem registro; ao limpar, o horário define agendada ou atrasada. O mesmo ciclo vale para Hoje, lista, calendário e histórico.
+- Cartões de dose clicáveis, com estado, cor e próxima ação acessíveis; menu de correção separado, sem disparar mudanças de estado.
+- Registro antecipado permitido com horário real válido, preservando autorização, agenda, versões e auditoria. Limpar uma dose futura restaura somente lembretes não enviados cujo aviso ainda está no futuro.
+- Migration `20261222193820_medication_dose_status_cycle.sql`, a aplicar antes do frontend; nenhuma tabela ou dado histórico é alterado na aplicação. Traduções PT/EN/ES.
+
 ## [2.20.0] - 2026-12-21
 
 - Guia médico: última dose prevista e fim exato do período destacados com data e horário na lista, nos detalhes e na prévia do tratamento.

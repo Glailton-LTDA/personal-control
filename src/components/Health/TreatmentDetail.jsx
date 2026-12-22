@@ -7,6 +7,8 @@ import TreatmentCalendarGrid, {
 } from "./TreatmentCalendarGrid";
 import {
   doseCanToggle,
+  doseCycleActionKey,
+  doseDisplayStatus,
   treatmentMonthOffset,
 } from "../../lib/treatmentPresentation";
 import { treatmentDisplayStatus } from "../../lib/treatmentLifecycle";
@@ -24,6 +26,7 @@ import {
   X,
   Pill,
   Clock,
+  Minus,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -52,7 +55,7 @@ import {
 
 const STATUS = {
   scheduled: "scheduled",
-  missed: "dose_unrecorded",
+  missed: "dose_overdue",
   taken: "status_taken",
   skipped: "status_skipped",
   canceled: "status_cancelled",
@@ -183,61 +186,62 @@ export default function TreatmentDetail({
       setError(err.message);
     }
   };
-  const renderSlot = (slot) => (
-    <li
-      key={slot.scheduled_at}
-      className={`glass-card health-card health-treatment-slot health-treatment-slot-${slot.status}`}
-    >
-      <div className="health-grow">
-        <strong>{date(slot.scheduled_at)}</strong>
-        <span className={`health-status health-status-${slot.status}`}>
-          {t(`health.${STATUS[slot.status] || "scheduled"}`)}
-        </span>
-        {slot.taken_at && (
-          <p className="health-muted">
-            {t("health.taken_at")}: {date(slot.taken_at)}
-          </p>
-        )}
-        {(slot.amount || slot.planned_amount) && (
-          <small>{slot.amount || slot.planned_amount}</small>
-        )}
-        {slot.reason === "retroactive_at_creation" && (
-          <p className="health-muted">{t("health.retroactive_dose_reason")}</p>
-        )}
-      </div>
-      <div className="health-slot-actions">
-        {doseCanToggle(slot) && (
-          <button
-            className={
-              ["taken", "skipped"].includes(slot.status)
-                ? "btn-secondary"
-                : "btn-primary"
-            }
-            disabled={busy}
-            onClick={() => dose.toggle(slot)}
-          >
-            {t(
-              ["taken", "skipped"].includes(slot.status)
-                ? "health.treatment_undo_dose"
-                : "health.treatment_record_dose",
+  const renderSlot = (slot) => {
+    const status = doseDisplayStatus(slot);
+    const SlotIcon = status === "taken" ? Check : status === "skipped" ? Minus : status === "canceled" ? X : Clock;
+    const descriptionId = `dose-${medicationId}-${slot.scheduled_at}`;
+    return (
+      <li
+        key={slot.scheduled_at}
+        className={`glass-card health-card health-treatment-slot health-treatment-slot-cycle health-treatment-slot-${status}`}
+      >
+        <button
+          type="button"
+          className="health-dose-entry"
+          disabled={busy || !doseCanToggle(slot)}
+          aria-label={t(doseCanToggle(slot) ? doseCycleActionKey(slot) : `health.${STATUS[status] || "scheduled"}`)}
+          aria-describedby={`${descriptionId} ${descriptionId}-status`}
+          onClick={() => dose.toggle(slot)}
+        >
+          <span className="health-grow">
+            <strong id={descriptionId}>{date(slot.scheduled_at)}</strong>
+            <span id={`${descriptionId}-status`} className={`health-status health-status-${status}`}>
+              <SlotIcon size={14} aria-hidden="true" />
+              {t(`health.${STATUS[status] || "scheduled"}`)}
+            </span>
+            {slot.taken_at && (
+              <span className="health-muted">
+                {t("health.taken_at")}: {date(slot.taken_at)}
+              </span>
             )}
-          </button>
-        )}
+            {(slot.amount || slot.planned_amount) && (
+              <small>{slot.amount || slot.planned_amount}</small>
+            )}
+            {slot.reason === "retroactive_at_creation" && (
+              <span className="health-muted">{t("health.retroactive_dose_reason")}</span>
+            )}
+          </span>
+          {doseCanToggle(slot) && (
+            <span className="health-dose-next-label">{t(doseCycleActionKey(slot))}</span>
+          )}
+        </button>
         {doseCanToggle(slot) && (
-          <HealthActions>
-            <button
-              className="btn-secondary"
-              disabled={busy}
-              onClick={() => openDose(slot)}
-            >
-              <Edit size={16} />
-              {t("health.edit")}
-            </button>
-          </HealthActions>
+          <div className="health-slot-actions health-cycle-menu">
+            <HealthActions>
+              <button
+                className="btn-secondary"
+                disabled={busy}
+                onClick={() => openDose(slot)}
+              >
+                <Edit size={16} />
+                {t("health.edit")}
+              </button>
+            </HealthActions>
+          </div>
         )}
-      </div>
-    </li>
-  );
+      </li>
+    );
+  };
   if (detail.isLoading) return <HealthLoading />;
   if (detail.isError) return <HealthError query={detail} />;
   if (!medication) return <HealthEmpty />;

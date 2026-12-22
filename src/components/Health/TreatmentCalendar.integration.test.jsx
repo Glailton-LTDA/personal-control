@@ -16,13 +16,13 @@ vi.mock("../../lib/treatments", () => ({
 }));
 vi.mock("./HealthDocuments", () => ({ default: () => null }));
 const now = Date.parse("2026-12-20T20:00:00Z");
-let taken, version;
+let taken, skipped, futureState, version;
 const missed = "2026-12-20T12:00:00Z";
 const slots = () => [
   { status: "skipped", scheduled_at: "2026-12-20T00:00:00Z", record_version: 3 },
   { status: "taken", scheduled_at: "2026-12-20T06:00:00Z", taken_at: "2026-12-20T06:04:00Z", record_version: 1 },
-  { status: taken ? "taken" : "missed", scheduled_at: missed, taken_at: taken ? new Date(now).toISOString() : null, record_version: version, planned_amount: "1 tablet" },
-  { status: "scheduled", scheduled_at: "2026-12-20T23:00:00Z", record_version: 0 },
+  { status: taken ? "taken" : skipped ? "skipped" : "missed", scheduled_at: missed, taken_at: taken ? new Date(now).toISOString() : null, record_version: taken || skipped ? version : 0, planned_amount: "1 tablet" },
+  { status: futureState || "scheduled", scheduled_at: "2026-12-20T23:00:00Z", taken_at: futureState === "taken" ? new Date(now).toISOString() : null, record_version: futureState ? version : 0 },
 ];
 const detail = () => ({
   medication: { id: "m1", name: "Synthetic", dose: "1 tablet", status: "active", period_ended: false, timezone: "UTC", row_version: 2, ends_on: "2026-12-21" },
@@ -44,12 +44,12 @@ const openCalendar = async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(Date, "now").mockReturnValue(now);
-  taken = false; version = 0;
+  taken = false; skipped = false; futureState = null; version = 0;
   service.treatmentDetail.mockImplementation(async () => ({ data: detail() }));
   service.treatmentCalendar.mockImplementation(async (_user, _id, from) => ({ data: { days: from.startsWith("2026-12") ? [{ date: "2026-12-20", slots: slots() }] : [] } }));
   service.treatmentHistory.mockResolvedValue({ data: { rows: [], has_more: false } });
-  service.recordDose.mockImplementation(async () => { taken = true; version++; return { data: { row_version: version } }; });
-  service.undoDose.mockImplementation(async () => { taken = false; version++; return { data: { undone: true } }; });
+  service.recordDose.mockImplementation(async (_user, _med, at, status) => { if(at.endsWith("23:00:00Z")) futureState=status; else {taken=status==="taken";skipped=status==="skipped";} version++; return { data: { row_version: version } }; });
+  service.undoDose.mockImplementation(async (_user, _med, at) => { if(at.endsWith("23:00:00Z")) futureState=null; else {taken=false;skipped=false;} version++; return { data: { undone: true } }; });
 });
 describe("selected calendar date with real query hooks", () => {
   it("lists every status, selects other dates locally and updates a dose and undo with one click", async () => {
@@ -58,7 +58,7 @@ describe("selected calendar date with real query hooks", () => {
     await waitFor(() => expect(within(panel).getAllByRole("listitem")).toHaveLength(4));
     expect(within(panel).getByText("health.status_taken")).toBeVisible();
     expect(within(panel).getByText("health.status_skipped")).toBeVisible();
-    expect(within(panel).getByText("health.dose_unrecorded")).toBeVisible();
+    expect(within(panel).getByText("health.dose_overdue")).toBeVisible();
     expect(within(panel).getByText("health.scheduled")).toBeVisible();
     expect(within(panel).getByText(/health.taken_at/)).toHaveTextContent(/6:04/);
     expect(within(panel).getByText("health.dose_unrecorded_hint")).toBeVisible();
@@ -67,20 +67,23 @@ describe("selected calendar date with real query hooks", () => {
     expect(screen.getByRole("region", { name: "health.calendar_doses_on:Dec 19, 2026" })).toHaveTextContent("health.treatment_no_slots");
     fireEvent.click(screen.getByRole("button", { name: "health.calendar_day_summary:Dec 20, 2026" }));
     expect(service.treatmentCalendar).toHaveBeenCalledTimes(reads);
-    fireEvent.click(within(panel).getByRole("button", { name: "health.treatment_record_dose" }));
-    await waitFor(() => expect(within(panel).queryByText("health.dose_unrecorded")).not.toBeInTheDocument());
+    fireEvent.click(within(within(panel).getAllByRole("listitem")[2]).getByRole("button", { name: "health.treatment_record_dose" }));
+    await waitFor(() => expect(within(panel).queryByText("health.dose_overdue")).not.toBeInTheDocument());
     expect(service.recordDose).toHaveBeenCalledTimes(1);
     expect(service.recordDose).toHaveBeenCalledWith("owner", "m1", missed, "taken", expect.objectContaining({
       amount: "1 tablet", expectedVersion: 0, takenAt: "2026-12-20T20:00:00.000Z", p_request_id: expect.any(String),
     }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     const recorded = within(panel).getAllByRole("listitem")[2];
-    fireEvent.click(within(recorded).getByRole("button", { name: "health.treatment_undo_dose" }));
-    await waitFor(() => expect(within(panel).getByText("health.dose_unrecorded")).toBeVisible());
-    expect(service.undoDose).toHaveBeenCalledWith("owner", "m1", missed, 1, expect.any(String));
+    fireEvent.click(within(recorded).getByRole("button", { name: "health.treatment_mark_not_taken" }));
+    await waitFor(() => expect(within(recorded).getByText("health.status_skipped")).toBeVisible());
+    expect(service.recordDose).toHaveBeenLastCalledWith("owner","m1",missed,"skipped",expect.objectContaining({expectedVersion:1,takenAt:null}));
+    fireEvent.click(within(recorded).getByRole("button", { name: "health.treatment_reset_dose" }));
+    await waitFor(() => expect(within(panel).getByText("health.dose_overdue")).toBeVisible());
+    expect(service.undoDose).toHaveBeenCalledWith("owner", "m1", missed, 2, expect.any(String));
     expect(service.treatmentHistory).not.toHaveBeenCalled();
     const future = within(panel).getAllByRole("listitem")[3];
-    expect(within(future).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(future).getByRole("button",{name:"health.treatment_record_dose"})).toBeEnabled();
   });
   it("uses the new month's first day, never an old selected date, across the year boundary", async () => {
     setup(); await openCalendar();
@@ -108,16 +111,16 @@ describe("selected calendar date with real query hooks", () => {
   it("keeps the selected day and records unchanged on a version conflict", async () => {
     service.recordDose.mockResolvedValue({ error: "version_conflict" });
     setup(); const panel = await openCalendar();
-    fireEvent.click(await within(panel).findByRole("button", { name: "health.treatment_record_dose" }));
+    fireEvent.click(await within((await within(panel).findAllByRole("listitem"))[2]).findByRole("button", { name: "health.treatment_record_dose" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("health.version_conflict");
-    expect(within(panel).getByText("health.dose_unrecorded")).toBeVisible();
+    expect(within(panel).getByText("health.dose_overdue")).toBeVisible();
     expect(service.recordDose).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
   it("keeps historical registration available after the period ends", async () => {
     service.treatmentDetail.mockImplementation(async () => { const data = detail(); data.medication.period_ended = true; return { data }; });
     setup(); const panel = await openCalendar();
-    fireEvent.click(await within(panel).findByRole("button", { name: "health.treatment_record_dose" }));
+    fireEvent.click(await within((await within(panel).findAllByRole("listitem"))[2]).findByRole("button", { name: "health.treatment_record_dose" }));
     await waitFor(() => expect(service.recordDose).toHaveBeenCalledTimes(1));
     expect(service.treatmentState).not.toHaveBeenCalled();
   });
@@ -144,4 +147,18 @@ describe("selected calendar date with real query hooks", () => {
     expect(screen.queryByText("health.ends_on")).not.toBeInTheDocument();
     expect(screen.getByText("health.period_end").parentElement).toHaveTextContent(/Dec 22, 2026.*12:00/);
   });
+});
+
+it("cycles a future card back to scheduled while recording only a real actual time", async()=>{
+ setup();const panel=await openCalendar();
+ await waitFor(()=>expect(within(panel).getAllByRole("listitem")).toHaveLength(4));
+ const future=within(panel).getAllByRole("listitem")[3];
+ fireEvent.click(within(future).getByRole("button",{name:"health.treatment_record_dose"}));
+ await waitFor(()=>expect(within(future).getByText("health.status_taken")).toBeVisible());
+ expect(service.recordDose).toHaveBeenLastCalledWith("owner","m1","2026-12-20T23:00:00Z","taken",expect.objectContaining({takenAt:"2026-12-20T20:00:00.000Z",expectedVersion:0}));
+ fireEvent.click(within(future).getByRole("button",{name:"health.treatment_mark_not_taken"}));
+ await waitFor(()=>expect(within(future).getByText("health.status_skipped")).toBeVisible());
+ fireEvent.click(within(future).getByRole("button",{name:"health.treatment_reset_dose"}));
+ await waitFor(()=>expect(within(future).getByText("health.scheduled")).toBeVisible());
+ expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });

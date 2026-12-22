@@ -367,7 +367,9 @@
     "calendar_doses_unavailable": "Doses could not be loaded. Retry using the calendar.",
     "calendar_status_count": "{{status}}: {{count, number}}",
     "dose_unrecorded": "Unrecorded",
-    "dose_unrecorded_hint": "Past times without a record do not confirm whether a dose was taken. You can update the record below."
+    "dose_unrecorded_hint": "Past times without a record do not confirm whether a dose was taken. You can update the record below.",
+    "treatment_mark_not_taken": "Mark as not taken",
+    "treatment_reset_dose": "Clear record"
   },
   "nav": {
     "health": "Medical guide",

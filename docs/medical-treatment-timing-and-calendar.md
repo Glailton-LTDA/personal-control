@@ -1,6 +1,6 @@
 # Guia médico — término do tratamento e doses no calendário
 
-Versão 2.20.0, de 21 de dezembro de 2026.
+Versão 2.20.1, de 22 de dezembro de 2026; inclui a evolução 2.20.0.
 
 ## Término e última dose
 
@@ -41,15 +41,14 @@ registrado. No celular e no tablet estreito, a seleção traz a lista de doses p
 visível, abaixo do cabeçalho, sem exigir descobrir a lista após outra rolagem.
 Contadores resumem os estados presentes, sem filtrar a lista:
 
-- **Tomada:** tem registro de tomada; permite desfazer com um clique.
-- **Agendada:** prevista para o futuro; não permite registrar antecipadamente.
-- **Sem registro:** horário passado sem um registro. Não afirma que a dose foi
+- **Tomada:** tem registro de tomada; o próximo clique muda para não tomada.
+- **Agendada:** prevista para o futuro. A versão 2.20.1 permite registrar uma tomada antecipada com horário real válido.
+- **Atrasada:** horário passado sem um registro. Não afirma que a dose foi
   esquecida ou tomada; permite registrar com um clique.
-- **Não tomada:** foi explicitamente marcada dessa forma; permite desfazer.
+- **Não tomada:** foi explicitamente marcada dessa forma; o próximo clique limpa o registro e recalcula agendada/atrasada.
 - **Cancelada:** quando retornada pelo contrato existente, permanece sem ação.
 
-A edição detalhada de uma dose continua disponível no menu de ações. O registro
-rápido e o desfazer não abrem confirmação. Usam as mutações existentes, com ID de
+A edição detalhada de uma dose continua disponível no menu de ações. O ciclo de estados não abre confirmação. Usam as mutações existentes, com ID de
 comando, versão otimista, prevenção de cliques duplicados e invalidação das consultas
 ativas após sucesso. Erros não alteram a dose exibida silenciosamente. Doses antigas
 continuam podendo ser corrigidas quando o período do tratamento já terminou.
@@ -60,8 +59,9 @@ e a tentativa de recarregamento continuam disponíveis.
 
 ## Consultas, segurança e compatibilidade
 
-A alteração é de apresentação e interação, sem migration, nova tabela, RPC ou
-biblioteca. Web e Android mantêm o mesmo contrato. Não há escrita em dados reais de
+A alteração 2.20.0 é de apresentação e interação, sem migration, nova tabela, RPC
+ou biblioteca. A evolução 2.20.1 exige a migration descrita ao final, mantendo os
+mesmos RPCs e tabelas. Web e Android mantêm o mesmo contrato. Não há escrita em dados reais de
 tratamentos durante o desenvolvimento, conversão de agendas ou correção automática
 de prescrições existentes.
 
@@ -85,3 +85,50 @@ navegação de meses/ano e ausência de chamadas sem autenticação. Os testes d
 exercitam a seleção e os layouts em diferentes larguras. A execução de referência
 inclui lint, cobertura global e do código alterado, build, orçamento JavaScript e
 verificação de segredos; os resultados medidos constam no PR.
+
+## Ciclo de estados — 2.20.1
+
+No guia médico, cada toque no horário/cartão de dose segue três etapas:
+
+1. Agendada ou atrasada → tomada, com o horário real do clique.
+2. Tomada → explicitamente não tomada, sem horário de tomada.
+3. Não tomada → sem registro; o horário previsto determina agendada ou atrasada.
+
+O terceiro clique usa o comando existente de limpar o registro, preservando os
+seus eventos de auditoria. O usuário pode repetir o ciclo. Não há uma quarta etapa
+manual para atrasada, nem conversão automática de atraso em dose não tomada.
+Os mesmos controles são usados na aba Hoje, na lista e no detalhe. No calendário e
+histórico, o conteúdo do cartão é um botão nativo; o menu de edição fica separado
+para não mudar o estado ao abrir uma correção. Estado, ícone e próxima ação têm
+tradução em PT/EN/ES e navegação por teclado. Canceladas e contextos somente leitura
+continuam bloqueados. Os botões explícitos de notificações e Meu dia mantêm seus
+contratos de ação próprios.
+
+Uma transição faz uma única escrita pelos RPCs existentes, seguida da invalidação
+que já atualiza as telas. Não consulta uma versão adicional antes de escrever.
+O bloqueio de cliques concorrentes, os IDs estáveis em repetições e a versão otimista
+continuam ativos. Uma falha não altera o estado apresentado silenciosamente.
+
+### Migration e publicação
+
+Aplicar `20261222193820_medication_dose_status_cycle.sql` antes do frontend 2.20.1.
+Ela redefine somente os dois comandos existentes, sem criar tabelas ou reescrever
+histórico. Preserva dono `health_scheduler`, `search_path` fixo, execução somente
+para `authenticated`, validação explícita de proprietário, bloqueios, auditoria e
+idempotência. O uso existente de SECURITY DEFINER continua necessário porque os
+comandos escrevem também nas estruturas privadas de ocorrências, comandos e auditoria;
+nenhum privilégio adicional é dado ao cliente.
+
+A agenda pode estar no futuro; o instante real de tomada continua limitado pelo
+horário do servidor, com a tolerância já existente de cinco segundos. O comando
+continua rejeitando horários fora da agenda ou além do término exclusivo. Não
+muda a prescrição nem o horário planejado. Ao limpar uma dose futura, somente o
+lembrete do mesmo dono/medicamento/ocorrência, ainda não enviado e cujo aviso ainda
+está no futuro, pode ser reativado. Tratamentos pausados, encerrados ou sem lembretes
+não são reativados; avisos enviados ou passados não são reenviados.
+
+Os RPCs e o schema continuam compartilhados com Android. Não foi criada uma
+representação paralela por plataforma. Clientes anteriores continuam podendo usar
+as mesmas assinaturas e os estados `taken`/`skipped`; a permissão para tomada
+antecipada é adicional. A migration foi preparada/testada apenas em bancos isolados
+nesta alteração; sua execução em produção faz parte da publicação posterior.

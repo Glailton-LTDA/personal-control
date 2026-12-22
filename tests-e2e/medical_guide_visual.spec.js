@@ -21,7 +21,7 @@ async function mockTreatments(page, theme) {
   const times = {
     first: `${String(hour - 3).padStart(2, "0")}:00`,
     late: `${String(hour - 1).padStart(2, "0")}:00`,
-    future: `${String(hour + 1).padStart(2, "0")}:00`,
+    future: `${String(hour + 2).padStart(2, "0")}:00`,
   };
   const instant = (date, time) =>
     new Date(
@@ -37,7 +37,7 @@ async function mockTreatments(page, theme) {
   await mockResponsiveApp(page, { theme });
   const requests = [],
     writes = [];
-  let taken = false,
+  let taken = false, skipped = false,
     version = 0;
   const slots = () => [
     {
@@ -49,8 +49,8 @@ async function mockTreatments(page, theme) {
     },
     {
       scheduled_at: lateInstant,
-      status: taken ? "taken" : "missed",
-      record_version: version,
+      status: taken ? "taken" : skipped ? "skipped" : "missed",
+      record_version: taken || skipped ? version : 0,
       taken_at: taken ? new Date().toISOString() : null,
       planned_amount: "1 gota",
     },
@@ -170,13 +170,15 @@ async function mockTreatments(page, theme) {
       };
     if (["health_dose_record", "health_dose_undo"].includes(name)) {
       writes.push({ name, body });
-      taken = name === "health_dose_record";
+      taken = name === "health_dose_record" && body.p_status === "taken";
+      skipped = name === "health_dose_record" && body.p_status === "skipped";
       version++;
       data = { row_version: version };
     }
     return route.fulfill({ json: data });
   });
   await loginResponsive(page);
+  await page.waitForLoadState("networkidle");
   await page.goto("/health/medications");
   await expect(
     page.getByRole("button", { name: "Tobrex", exact: true }),
@@ -260,10 +262,14 @@ test.describe("medical guide visual refresh", { tag: "@responsive" }, () => {
         .getByRole("button", { name: `${times.late} — Tomada`, exact: true })
         .click();
       await expect(card.getByRole("progressbar")).toHaveAttribute("value", "7");
+      await card.getByRole("button", { name: `${times.late} — Não tomada`, exact: true }).click();
+      await expect(card.getByRole("button", { name: `${times.late} — Atrasada`, exact: true })).toBeVisible();
       expect(writes.map((w) => w.name)).toEqual([
+        "health_dose_record",
         "health_dose_record",
         "health_dose_undo",
       ]);
+      expect(writes[1].body.p_status).toBe("skipped");
       expect(writes[0].body).toMatchObject({
         p_scheduled_at: lateInstant,
         p_expected_version: 0,
@@ -275,7 +281,7 @@ test.describe("medical guide visual refresh", { tag: "@responsive" }, () => {
           exact: true,
         })
         .isDisabled()
-        .then((disabled) => expect(disabled).toBe(true));
+        .then((disabled) => expect(disabled).toBe(false));
       await card.getByRole("button", { name: "Tobrex", exact: true }).click();
       await expect(page).toHaveURL(/\/health\/medications\/synthetic-med$/);
       await expect.poll(() => pageErrors).toEqual([]);
@@ -335,17 +341,19 @@ test.describe("medical guide visual refresh", { tag: "@responsive" }, () => {
       await expect(past.getByRole("listitem")).toHaveCount(3);
       await expect(past.getByText("Tomada", { exact: true })).toBeVisible();
       await expect(past.getByText("Não tomada", { exact: true })).toBeVisible();
-      await expect(past.getByText("Sem registro", { exact: true })).toBeVisible();
+      await expect(past.getByText("Atrasada", { exact: true })).toBeVisible();
       await fits(page, width);
       await page.screenshot({ path: `artifacts/medical-treatment-2.20/selected-past-${width}-${theme}.png` });
       const future = await selectDate(tomorrow, tomorrowOffset);
       await expect(future.getByRole("listitem")).toHaveCount(3);
-      await expect(future.getByRole("button")).toHaveCount(0);
+      await expect(future.getByRole("button", { name: "Registrar dose tomada", exact: true })).toHaveCount(3);
       const selectedToday = await selectDate(today);
       await expect(selectedToday.getByRole("listitem")).toHaveCount(3);
       const late = selectedToday.getByRole("listitem").nth(1);
-      await late.getByRole("button", { name: "Desfazer registro", exact: true }).click();
-      await expect(late.getByText("Sem registro", { exact: true })).toBeVisible();
+      await late.getByRole("button", { name: "Marcar como não tomada", exact: true }).click();
+      await expect(late.getByText("Não tomada", { exact: true })).toBeVisible();
+      await late.getByRole("button", { name: "Limpar registro", exact: true }).click();
+      await expect(late.getByText("Atrasada", { exact: true })).toBeVisible();
       await late.getByRole("button", { name: "Registrar dose tomada", exact: true }).click();
       await expect(late.getByText("Tomada", { exact: true })).toBeVisible();
       await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -75,13 +75,13 @@ beforeEach(() => {
   mocks.state.mockResolvedValue({});
 });
 describe("dose cards", () => {
-  it("shows dose states, disables future doses, and preserves detail/edit navigation", async () => {
+  it("shows dose states, enables future doses, and preserves detail/edit navigation", async () => {
     const navigate = vi.fn(),
       onForm = vi.fn();
     renderCard(row, { navigate, onForm });
     expect(
       screen.getByRole("button", { name: "22:00 health.status_scheduled" }),
-    ).toBeDisabled();
+    ).toBeEnabled();
     expect(
       screen.getByRole("button", { name: "06:00 health.status_taken" }),
     ).toBeEnabled();
@@ -152,7 +152,7 @@ describe("dose cards", () => {
     resolve({});
     await waitFor(() => expect(mocks.take).toHaveBeenCalledTimes(1));
   });
-  it.each(["taken", "skipped"])(
+  it.each(["skipped"])(
     "undoes a %s record with its actual version",
     async (status) => {
       renderCard({ ...row, today: { slots: [slot(status, "06:00", 2)] } });
@@ -208,6 +208,10 @@ describe("dose cards", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "14:00 health.status_taken" }),
     );
+    await waitFor(() => expect(mocks.take).toHaveBeenCalledTimes(2));
+    expect(mocks.take.mock.calls[1][0].status).toBe("skipped");
+    rendered.rerender(<TreatmentCard record={{...row,today:{slots:[slot("skipped","14:00",2)]}}} userId="owner" navigate={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button",{name:"14:00 health.status_skipped"}));
     await waitFor(() => expect(mocks.undo).toHaveBeenCalledTimes(1));
     rendered.rerender(
       <TreatmentCard
@@ -219,8 +223,8 @@ describe("dose cards", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "14:00 health.dose_overdue" }),
     );
-    await waitFor(() => expect(mocks.take).toHaveBeenCalledTimes(2));
-    expect(mocks.take.mock.calls[1][0].requestId).not.toBe(initialId);
+    await waitFor(() => expect(mocks.take).toHaveBeenCalledTimes(3));
+    expect(mocks.take.mock.calls[2][0].requestId).not.toBe(initialId);
   });
   it("allocates a new command after success if the same snapshot is shown again", async () => {
     renderCard({ ...row, today: { slots: [slot("missed", "14:00")] } });

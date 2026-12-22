@@ -512,6 +512,52 @@
   padding: 1rem;
   border-radius: 14px;
 }
+.health-guide .health-treatment-slot-cycle {
+  position: relative;
+  display: block;
+  padding: 0;
+}
+.health-dose-entry {
+  display: grid;
+  gap: 0.7rem;
+  width: 100%;
+  min-width: 0;
+  padding: 1rem;
+  padding-inline-end: 3.5rem;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.health-dose-entry > .health-grow {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.health-dose-entry .health-muted {
+  font-size: 0.8rem;
+}
+.health-dose-entry:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
+}
+.health-dose-entry:disabled {
+  cursor: default;
+}
+.health-dose-next-label {
+  color: var(--health-accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.health-slot-actions.health-cycle-menu {
+  position: absolute;
+  inset-inline-end: 0.5rem;
+  top: 0.5rem;
+}
 .health-treatment-slot > .health-grow {
   flex: 1 1 10rem;
   display: grid;
@@ -529,6 +575,12 @@
 }
 .health-treatment-slot-missed {
   background: color-mix(in srgb, var(--health-warning) 7%, var(--bg-card));
+}
+.health-treatment-slot-skipped {
+  background: color-mix(in srgb, var(--health-negative) 6%, var(--bg-card));
+}
+.health-treatment-slot-scheduled {
+  background: color-mix(in srgb, var(--health-future) 6%, var(--bg-card));
 }
 .health-slot-actions {
   display: flex;
