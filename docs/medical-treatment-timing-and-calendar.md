@@ -112,16 +112,18 @@ continuam ativos. Uma falha não altera o estado apresentado silenciosamente.
 ### Migration e publicação
 
 Aplicar `20261222193820_medication_dose_status_cycle.sql` antes do frontend 2.20.1.
-Ela redefine somente os dois comandos existentes, sem criar tabelas ou reescrever
-histórico. Preserva dono `health_scheduler`, `search_path` fixo, execução somente
+Ela redefine os dois comandos de escrita e os RPCs existentes de calendário e
+histórico, sem criar tabelas ou reescrever dados. As escritas preservam dono `health_scheduler`, `search_path` fixo, execução somente
 para `authenticated`, validação explícita de proprietário, bloqueios, auditoria e
 idempotência. O uso existente de SECURITY DEFINER continua necessário porque os
 comandos escrevem também nas estruturas privadas de ocorrências, comandos e auditoria;
 nenhum privilégio adicional é dado ao cliente.
 
 A agenda pode estar no futuro; o instante real de tomada continua limitado pelo
-horário do servidor, com a tolerância já existente de cinco segundos. O comando
-continua rejeitando horários fora da agenda ou além do término exclusivo. Não
+horário do servidor, com a tolerância já existente de cinco segundos. Novos registros
+continuam rejeitando horários fora da agenda ou além do término exclusivo. Um registro
+antecipado já existente pode ser corrigido após pausa, encerramento ou revisão da
+agenda, validando sua ocorrência original e o mesmo proprietário. Não
 muda a prescrição nem o horário planejado. Ao limpar uma dose futura, somente o
 lembrete do mesmo dono/medicamento/ocorrência, ainda não enviado e cujo aviso ainda
 está no futuro, pode ser reativado. Tratamentos pausados, encerrados ou sem lembretes
@@ -132,3 +134,19 @@ representação paralela por plataforma. Clientes anteriores continuam podendo u
 as mesmas assinaturas e os estados `taken`/`skipped`; a permissão para tomada
 antecipada é adicional. A migration foi preparada/testada apenas em bancos isolados
 nesta alteração; sua execução em produção faz parte da publicação posterior.
+
+### Registros antecipados após mudança do tratamento
+
+Calendário e histórico também mostram registros já feitos para horários futuros,
+mesmo quando a agenda foi pausada, encerrada ou revisada. Ao limpar um desses registros
+fora da agenda vigente, sua ocorrência é cancelada; não se recria uma dose prevista nem
+um lembrete. A auditoria permanece disponível.
+
+O calendário reutiliza a projeção mensal e acrescenta somente registros do mesmo
+proprietário/medicamento/intervalo que ainda não aparecem nela. Mantém o limite de 42
+dias e 1.000 doses; a leitura adicional é limitada a 1.001 registros antes da agregação.
+O histórico obtém o último horário registrado com uma busca indexada e limitada a um
+registro, preservando páginas de 20 itens e janelas limitadas. Usa o índice existente
+`health_doses_medication_window`, sem novas requisições do cliente ou consultas por cartão.
+Os dois RPCs de leitura continuam SECURITY INVOKER, com RLS, validação de dono,
+`search_path` fixo e execução restrita a `authenticated`.
