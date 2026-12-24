@@ -48,6 +48,7 @@ sql((root / 'supabase/migrations/20261113120000_medication_treatments.sql').read
 sql((root / 'supabase/migrations/20261114002349_medication_treatment_review_fixes.sql').read_text())
 sql((root / 'supabase/migrations/20261114020244_mark_past_treatment_doses_taken.sql').read_text())
 sql((root / 'supabase/migrations/20261123021950_medication_dose_cards_and_push_privacy.sql').read_text())
+sql((root / 'supabase/migrations/20261222193820_medication_dose_status_cycle.sql').read_text())
 print(sql((root / 'supabase/tests/medication_dose_cards.sql').read_text()))
 assert sql("select count(*) from health_medications where schedule_pending") == '1'
 assert sql("select duration_days from health_medication_schedules where duration_kind='finite'") == '401'
@@ -99,3 +100,7 @@ finally:
 sql((root / 'supabase/migrations/20261209231852_treatment_period_ended.sql').read_text())
 print(sql((root / 'supabase/tests/treatment_period_ended.sql').read_text()))
 print('PASS: ended periods retain 83/90 records and owner isolation')
+
+# Shared three-state cycle and early-dose command on the upgraded schema.
+sql((root / 'supabase/migrations/20261222193820_medication_dose_status_cycle.sql').read_text())
+print(sql((root / 'supabase/tests/medication_dose_status_cycle.sql').read_text()))

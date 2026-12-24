@@ -3,6 +3,8 @@ import {
   treatmentProgress,
   treatmentDayState,
   doseCanToggle,
+  doseDisplayStatus,
+  doseCycleActionKey,
   treatmentMonthOffset,
 } from "./treatmentPresentation";
 
@@ -162,12 +164,11 @@ describe("treatment presentation without changing the prescription", () => {
       ).toBe(true);
     },
   );
-  it("blocks canceled, invalid, future and readonly occurrences", () => {
+  it("blocks canceled, invalid and readonly occurrences", () => {
     for (const slot of [
       { status: "canceled", scheduled_at: "2026-12-17T14:00:00Z" },
       { status: "unknown", scheduled_at: "2026-12-17T14:00:00Z" },
       { status: "missed", scheduled_at: "invalid" },
-      { status: "scheduled", scheduled_at: "2026-12-17T22:00:00Z" },
     ])
       expect(doseCanToggle(slot, false, now)).toBe(false);
     expect(
@@ -183,4 +184,15 @@ describe("treatment presentation without changing the prescription", () => {
     expect(treatmentMonthOffset("2026-12-31", "2027-01-01")).toBe(1);
     expect(treatmentMonthOffset("2026-12-17", "2026-12-16")).toBe(0);
   });
+});
+
+it("derives the pending state from time without changing explicit records",()=>{
+ expect(doseDisplayStatus({status:"scheduled",scheduled_at:"2026-12-17T14:00:00Z"},now)).toBe("missed");
+ expect(doseDisplayStatus({status:"missed",scheduled_at:"2026-12-17T22:00:00Z"},now)).toBe("scheduled");
+ expect(doseDisplayStatus({status:"scheduled",scheduled_at:new Date(now).toISOString()},now)).toBe("missed");
+ for(const status of ["taken","skipped","canceled"]) expect(doseDisplayStatus({status,scheduled_at:"2026-12-17T22:00:00Z"},now)).toBe(status);
+ expect(doseCanToggle({status:"scheduled",scheduled_at:"2026-12-17T22:00:00Z"})).toBe(true);
+});
+it.each([["taken","treatment_mark_not_taken"],["skipped","treatment_reset_dose"],["scheduled","treatment_record_dose"],["missed","treatment_record_dose"]])("provides the next action for %s",(status,key)=>{
+ expect(doseCycleActionKey({status})).toBe(`health.${key}`);
 });

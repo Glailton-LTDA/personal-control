@@ -47,7 +47,7 @@ it("records directly with the immutable scheduled time, version and historical d
   );
   expect(result.current.busy).toBeFalsy();
 });
-it.each(["taken", "skipped"])(
+it.each(["skipped"])(
   "undoes %s with one click and a versioned command",
   async (status) => {
     const { result } = renderHook(() => useDoseToggle("owner", "med"));
@@ -126,7 +126,7 @@ it.each([
     expect(mocks.record).not.toHaveBeenCalled();
   },
 );
-it("suppresses disabled and future dose actions without calling the service", async () => {
+it("suppresses pending actions and permits future planned doses after acknowledgment", async () => {
   mocks.pending = true;
   const rendered = renderHook(() => useDoseToggle("owner", "med"));
   await act(() => rendered.result.current.toggle(slot));
@@ -138,7 +138,8 @@ it("suppresses disabled and future dose actions without calling the service", as
       scheduled_at: "2026-12-17T22:00:00Z",
     }),
   );
-  expect(mocks.record).not.toHaveBeenCalled();
+  expect(mocks.record).toHaveBeenCalledOnce();
+  expect(mocks.record.mock.calls[0][0]).toMatchObject({ scheduledAt: "2026-12-17T22:00:00Z", status: "taken", options: { takenAt: "2026-12-17T20:00:00.000Z" } });
 });
 it("does not show an old owner response after switching accounts", async () => {
   let reject;
@@ -183,4 +184,21 @@ it("settles an in-flight failure safely after unmounting", async () => {
     await pending;
   });
   expect(mocks.record).toHaveBeenCalledOnce();
+});
+
+it("changes taken to explicitly skipped with one write, retaining its amount and version", async () => {
+ const {result}=renderHook(()=>useDoseToggle("owner","med"));
+ await act(()=>result.current.toggle({...slot,status:"taken",amount:"2 tablets",record_version:8}));
+ expect(mocks.undo).not.toHaveBeenCalled();
+ expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({status:"skipped",options:{expectedVersion:8,takenAt:null,amount:"2 tablets"}}));
+});
+it("keeps the failed skipped command and request ID stable across retries", async () => {
+ mocks.record.mockRejectedValueOnce(new Error("offline"));
+ const {result}=renderHook(()=>useDoseToggle("owner","med"));
+ const taken={...slot,status:"taken"};
+ await act(()=>result.current.toggle(taken));
+ expect(result.current.error).toBe("offline");
+ await act(()=>result.current.toggle(taken));
+ expect(mocks.record.mock.calls[0][0]).toEqual(mocks.record.mock.calls[1][0]);
+ expect(mocks.record.mock.calls[1][0].status).toBe("skipped");
 });
