@@ -21,7 +21,7 @@ async function denied(sql, args = []) {
     expect(r.rows).toEqual([]);
   } catch (e) {
     expect(e.message).toMatch(
-      /not_authorized|immutable|row-level security|permission denied|owner_required/,
+      /AUTH_REQUIRED|not_authorized|immutable|row-level security|permission denied|owner_required/,
     );
   } finally {
     await pg.exec("rollback to savepoint denial;");
@@ -64,6 +64,8 @@ beforeAll(async () => {
       "../../supabase/migrations/20261212175137_shared_resource_isolation.sql",
     ),
   );
+  await pg.exec(read("../../supabase/migrations/20261223230901_markdown_insert_returning_read_policies.sql"));
+  await pg.exec(read("../../supabase/migrations/20261223230901_markdown_insert_returning_read_policies.sql")); // repeatable policy definitions
 }, 60000);
 afterAll(async () => pg?.close());
 beforeEach(async () => pg.exec("begin;"));
@@ -278,6 +280,62 @@ it.each(["trip_expenses", "trip_itinerary", "trip_checklists"])(
     expect((await pg.query(`select id from public.${table}`)).rows).toEqual([]);
   },
 );
+it("returns a newly created notebook to its authenticated owner in the same statement", async () => {
+  await asUser(A);
+  const result = await pg.query(
+    "insert into public.markdown_notebooks(id,user_id,name) values($1,$2,'Synthetic notebook') returning id,user_id,name",
+    [R,A],
+  );
+  expect(result.rows).toEqual([{id:R,user_id:A,name:'Synthetic notebook'}]);
+});
+it("returns a newly created note in an owned notebook in the same statement", async () => {
+  await pg.query("insert into public.markdown_notebooks(id,user_id,name) values($1,$2,'Synthetic notebook')", [R,A]);
+  await asUser(A);
+  const result = await pg.query(
+    "insert into public.markdown_notes(id,user_id,notebook_id,title,content) values($1,$2,$3,'','') returning id,user_id,notebook_id,title,content",
+    [D,A,R],
+  );
+  expect(result.rows).toEqual([{id:D,user_id:A,notebook_id:R,title:'',content:''}]);
+});
+it("a shared notebook writer can create and receive a note but loses access on revocation", async () => {
+  await seed('markdown_notebooks','name','markdown_notebook_shares','notebook_id');
+  await asUser(C);
+  const result = await pg.query(
+    "insert into public.markdown_notes(id,user_id,notebook_id,title) values($1,$2,$3,'Synthetic note') returning id,user_id,notebook_id",
+    [D,C,R],
+  );
+  expect(result.rows).toEqual([{id:D,user_id:C,notebook_id:R}]);
+  await admin();
+  await pg.query("delete from public.markdown_notebook_shares where shared_with_email='c@example.test'");
+  await asUser(C);
+  expect((await pg.query('select id from public.markdown_notes where id=$1',[D])).rows).toEqual([]);
+  await denied("update public.markdown_notes set title='Hidden' where id=$1 returning id",[D]);
+});
+it("READ-only recipients and outsiders cannot create notes in a notebook", async () => {
+  await seed('markdown_notebooks','name','markdown_notebook_shares','notebook_id');
+  await asUser(B);
+  await denied("insert into public.markdown_notes(id,user_id,notebook_id,title) values($1,$2,$3,'Denied') returning id",[D,B,R]);
+  await asUser(C);
+  await denied("insert into public.markdown_notebooks(id,user_id,name) values($1,$2,'Spoofed') returning id",[D,A]);
+  await denied("insert into public.markdown_notes(id,user_id,notebook_id,title) values($1,$2,$3,'Spoofed') returning id",[D,A,R]);
+  await admin();
+  await pg.query("delete from public.markdown_notebook_shares where shared_with_email='c@example.test'");
+  await asUser(C);
+  await denied("insert into public.markdown_notes(id,user_id,notebook_id,title) values($1,$2,$3,'Denied') returning id",[D,C,R]);
+});
+it("returns a standalone note to its authenticated author", async () => {
+  await asUser(A);
+  const result = await pg.query(
+    "insert into public.markdown_notes(id,user_id,title) values($1,$2,'Standalone') returning id,user_id,notebook_id",
+    [D,A],
+  );
+  expect(result.rows).toEqual([{id:D,user_id:A,notebook_id:null}]);
+});
+it.each(['anon','authenticated'])("%s without a session cannot create notebooks or notes", async (role) => {
+  await pg.exec(`set role ${role}; set request.jwt.claim.sub=''; set request.jwt.claim.email='';`);
+  await denied("insert into public.markdown_notebooks(id,user_id,name) values($1,$2,'Denied') returning id",[R,A]);
+  await denied("insert into public.markdown_notes(id,user_id,title) values($1,$2,'Denied') returning id",[D,A]);
+});
 it("direct note grants do not let a writer move it to a foreign notebook", async () => {
   await seed("markdown_notes", "title", "markdown_note_shares", "note_id");
   await pg.query(

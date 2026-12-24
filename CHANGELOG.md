@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.19.1] - 2026-12-23
+
+- Notas Markdown: corrige o bloqueio ao criar cadernos e notas com retorno do registro recém-criado.
+- Preserva autenticação, propriedade, permissões READ/WRITE e revogação de compartilhamentos, sem alterar dados existentes ou adicionar chamadas ao Supabase.
+- Migration `20261223230901_markdown_insert_returning_read_policies.sql`; aplicar para corrigir o backend compartilhado por web e Android.
+
 ## [2.19.0] - 2026-12-20
 
 - Meus Carros: importação assistida do plano de manutenção por PDF, com seleção e correção dos serviços, condição de uso, página e referência ao manual.
