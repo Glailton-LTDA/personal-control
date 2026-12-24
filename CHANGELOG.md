@@ -15,6 +15,12 @@
 - Seleção de datas reutiliza os dados do mês e mantém carregamento, erro e troca de mês consistentes, inclusive na virada do ano.
 - Período do tratamento e doses tomadas permanecem independentes; doses sem registro não estendem o prazo. Traduções PT/EN/ES e layouts responsivos, sem migration.
 
+## [2.19.1] - 2026-12-23
+
+- Notas Markdown: corrige o bloqueio ao criar cadernos e notas com retorno do registro recém-criado.
+- Preserva autenticação, propriedade, permissões READ/WRITE e revogação de compartilhamentos, sem alterar dados existentes ou adicionar chamadas ao Supabase.
+- Migration `20261223230901_markdown_insert_returning_read_policies.sql`; aplicar para corrigir o backend compartilhado por web e Android.
+
 ## [2.19.0] - 2026-12-20
 
 - Meus Carros: importação assistida do plano de manutenção por PDF, com seleção e correção dos serviços, condição de uso, página e referência ao manual.

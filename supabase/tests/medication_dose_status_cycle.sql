@@ -94,7 +94,11 @@ end $$;
 reset role;
 update public.health_reminders set delivered_at=null,dismissed_at=null
  where medication_id=(select med from cycle_context) and scheduled_at=(select slot from cycle_context);
+-- The fixture changes only delivery settings, like the treatment RPC. Avoid
+-- the legacy direct-update bridge replacing the interval agenda with daily times.
+select set_config('health.schedule_api','1',true);
 update public.health_medications set reminders_enabled=false where id=(select med from cycle_context);
+select set_config('health.schedule_api','',true);
 set local role authenticated;
 do $$ declare c record; version bigint; begin
  select med,slot into c from cycle_context;
@@ -103,7 +107,9 @@ do $$ declare c record; version bigint; begin
  if exists(select 1 from public.health_reminders where medication_id=c.med and scheduled_at=c.slot and dismissed_at is null) then raise exception 'disabled reminder rearmed'; end if;
 end $$;
 reset role;
+select set_config('health.schedule_api','1',true);
 update public.health_medications set reminders_enabled=true where id=(select med from cycle_context);
+select set_config('health.schedule_api','',true);
 update public.health_reminders set remind_at=now()-interval '1 minute',dismissed_at=null
  where medication_id=(select med from cycle_context) and scheduled_at=(select slot from cycle_context);
 set local role authenticated;

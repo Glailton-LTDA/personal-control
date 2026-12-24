@@ -23,7 +23,10 @@ beforeAll(async () => {
   'migrations/20261209231852_treatment_period_ended.sql',
   'migrations/20261222193820_medication_dose_status_cycle.sql',
  ]) await pg.exec(read(path));
- await pg.exec(read('tests/medication_dose_status_cycle.sql'));
+ try { await pg.exec(read('tests/medication_dose_status_cycle.sql')); } catch (error) {
+  error.message += '\n' + (error.where || 'SQL contract context unavailable');
+  throw error;
+ }
  await pg.exec(read('migrations/20261222193820_medication_dose_status_cycle.sql')); // repeatable definitions and ACLs
  await pg.query('insert into auth.users(id) values($1),($2)',[owner,other]);
 },60000);
