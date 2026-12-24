@@ -8,7 +8,7 @@ vi.mock('../../hooks/useTreatments', () => ({ useTreatmentDetail: vi.fn(), useTr
 vi.mock('./HealthDocuments', () => ({ default: ({ parent }) => <div data-testid="private-documents">{JSON.stringify(parent)}</div> }));
 const at = '2026-11-12T17:00:00Z';
 const slots = [{ scheduled_at: at, status: 'missed', record_version: 0 }, { scheduled_at: '2026-11-12T09:00:00Z', status: 'taken', taken_at: '2026-11-12T09:04:00Z', amount: '1 tablet', record_version: 1 }, { scheduled_at: '2026-11-13T01:00:00Z', status: 'scheduled', record_version: 0 }];
-const data = () => ({ medication: { id: 'm1', name: 'Synthetic', status: 'active', dose: '1 tablet', row_version: 4, timezone: 'America/Fortaleza', notes: 'Private note' }, schedule: { mode: 'interval', interval_minutes: 480, duration_kind: 'finite', duration_days: 7, timezone: 'America/Fortaleza', anchor_at: '2026-11-06T09:00:00Z', last_slot: '2026-11-13T01:00:00Z' }, stats: { total_predicted: 21, taken_total: 17, skipped_total: 1, overdue: 2, due_recent: 20, taken_due: 17 }, today: slots, next: [{ scheduled_at: '2026-11-13T01:00:00Z' }] });
+const data = () => ({ medication: { id: 'm1', name: 'Synthetic', status: 'active', dose: '1 tablet', row_version: 4, timezone: 'America/Fortaleza', notes: 'Private note' }, schedule: { mode: 'interval', interval_minutes: 480, duration_kind: 'finite', duration_days: 7, timezone: 'America/Fortaleza', anchor_at: '2026-11-06T09:00:00Z', end_exclusive_at: '2026-11-13T09:00:00Z', last_slot: '2026-11-13T01:00:00Z' }, stats: { total_predicted: 21, taken_total: 17, skipped_total: 1, overdue: 2, due_recent: 20, taken_due: 17 }, today: slots, next: [{ scheduled_at: '2026-11-13T01:00:00Z' }] });
 const query = value => ({ data: value, isSuccess: true, isLoading: false, isError: false, refetch: vi.fn() });
 let state, record, undo;
 const openCorrection = (index = 0) => {
@@ -48,11 +48,11 @@ describe('treatment detail actions and views', () => {
   expect(record.mock.calls[0][0].options.takenAt).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'health.cancel' })); expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  });
- it('undoes taken or skipped with the server version and reports an error', async () => {
-  undo.mockRejectedValueOnce(new Error('version_conflict')); setup(); fireEvent.click(screen.getByRole('button', { name: 'health.treatment_history' }));
-  fireEvent.click(screen.getByRole('button', { name: 'health.treatment_undo_dose' }));
+ it('marks a taken dose as skipped with the server version and reports an error', async () => {
+  record.mockRejectedValueOnce(new Error('version_conflict')); setup(); fireEvent.click(screen.getByRole('button', { name: 'health.treatment_history' }));
+  fireEvent.click(screen.getByRole('button', { name: 'health.treatment_mark_not_taken' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('health.version_conflict');
-  expect(undo).toHaveBeenCalledWith(expect.objectContaining({ medicationId: 'm1', scheduledAt: slots[1].scheduled_at, expectedVersion: 1, requestId: expect.any(String) })); expect(window.confirm).not.toHaveBeenCalled();
+  expect(record).toHaveBeenCalledWith(expect.objectContaining({ medicationId: 'm1', status:'skipped', scheduledAt: slots[1].scheduled_at, options:expect.objectContaining({expectedVersion:1,takenAt:null}), requestId: expect.any(String) })); expect(window.confirm).not.toHaveBeenCalled();
  });
  it('passes the full immutable schedule and owner links to edit', () => {
   const { navigate, onForm } = setup();
@@ -74,7 +74,7 @@ describe('treatment detail actions and views', () => {
  it('renders a monthly calendar, selects a day and navigates months', () => {
   setup(); fireEvent.click(screen.getByRole('button', { name: 'health.treatment_calendar' }));
   expect(screen.getByText('November 2026')).toBeVisible(); fireEvent.click(screen.getByRole('button', { name: 'health.calendar_day_summary:Nov 12, 2026' }));
-  expect(screen.getAllByText('health.treatment_overdue').length).toBeGreaterThan(0);
+  expect(screen.getByText('health.dose_overdue')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'health.next_month' })); expect(screen.getByText('December 2026')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'health.previous_month' })); expect(screen.getByText('November 2026')).toBeVisible();
  });

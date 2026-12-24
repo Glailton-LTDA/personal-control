@@ -548,6 +548,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await page.getByRole('button',{name:'14:00 — Atrasada',exact:true}).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.getByRole('button',{name:'14:00 — Tomada',exact:true}).click();
+    await page.getByRole('button',{name:'14:00 — Não tomada',exact:true}).click();
     await page.getByRole('button',{name:'Calendário',exact:true}).click();
     await expect(page.getByRole('button',{name:/12 de nov.*doses tomadas/})).toBeVisible();
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
@@ -556,7 +557,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await page.screenshot({path:`test-results/treatment-fixed-${width}.png`,fullPage:true});
     await page.getByRole('button', { name: 'Voltar', exact: true }).click();
     const card = page.locator('.health-dose-card');
-    await expect(card.getByRole('button', { name: '22:00 — Agendada', exact: true })).toBeDisabled();
+    await expect(card.getByRole('button', { name: '22:00 — Agendada', exact: true })).toBeEnabled();
     await card.getByRole('button', { name: '14:00 — Atrasada', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(card.getByRole('button', { name: '14:00 — Tomada', exact: true })).toBeVisible();
@@ -565,6 +566,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
 
     await card.getByRole('button', { name: '14:00 — Tomada', exact: true }).click();
+    await card.getByRole('button', { name: '14:00 — Não tomada', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(card.getByRole('button', { name: '14:00 — Atrasada', exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -578,8 +580,9 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(todayCard.getByRole('button', { name: '14:00 — Tomada', exact: true })).toBeVisible();
     await todayCard.getByRole('button', { name: '14:00 — Tomada', exact: true }).click();
+    await todayCard.getByRole('button', { name: '14:00 — Não tomada', exact: true }).click();
     await expect(todayCard.getByRole('button', { name: '14:00 — Atrasada', exact: true })).toBeVisible();
-    await expect(todayCard.getByRole('button', { name: '22:00 — Agendada', exact: true })).toBeDisabled();
+    await expect(todayCard.getByRole('button', { name: '22:00 — Agendada', exact: true })).toBeEnabled();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await today.screenshot({ path: `test-results/today-dose-cards-${width}.png`, animations: 'disabled' });
 

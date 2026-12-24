@@ -1,5 +1,6 @@
 import useDoseToggle from "../../hooks/useDoseToggle";
 import TreatmentProgress from "./TreatmentProgress";
+import TreatmentTiming from "./TreatmentTiming";
 import TreatmentDoseButtons from "./TreatmentDoseButtons";
 import HealthActions from "./HealthActions";
 import { treatmentDisplayStatus } from "../../lib/treatmentLifecycle";
@@ -139,7 +140,10 @@ export default function TreatmentCard({
           )}
         </HealthActions>
       </header>
-      <TreatmentProgress record={record} compact={compact} />
+      <div className="health-medication-cycle">
+        <TreatmentProgress record={record} compact={compact} />
+        <TreatmentTiming schedule={record.schedule} compact projectLast={record.status === "active"} />
+      </div>
       {periodEnded ? (
         <p className="health-muted health-medication-ended">
           {t("health.period_ended_hint")}

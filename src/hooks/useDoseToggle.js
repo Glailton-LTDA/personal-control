@@ -46,6 +46,7 @@ export default function useDoseToggle(
       slot.scheduled_at,
       slot.status,
       slot.record_version,
+      slot.amount,
       slot.planned_amount,
       amount,
     ]);
@@ -56,7 +57,7 @@ export default function useDoseToggle(
       });
     const command = commands.current.get(key);
     try {
-      if (["taken", "skipped"].includes(slot.status)) {
+      if (slot.status === "skipped") {
         await undo.mutateAsync({
           medicationId,
           scheduledAt: slot.scheduled_at,
@@ -67,12 +68,12 @@ export default function useDoseToggle(
         await record.mutateAsync({
           medicationId,
           scheduledAt: slot.scheduled_at,
-          status: "taken",
+          status: slot.status === "taken" ? "skipped" : "taken",
           requestId: command.requestId,
           options: {
             expectedVersion: slot.record_version || 0,
-            takenAt: command.takenAt,
-            amount: slot.planned_amount || amount,
+            takenAt: slot.status === "taken" ? null : command.takenAt,
+            amount: slot.amount || slot.planned_amount || amount,
           },
         });
       }

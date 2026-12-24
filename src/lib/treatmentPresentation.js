@@ -1,4 +1,28 @@
-import { formatLocalDate } from "./treatmentEngine";
+import { buildSlots, formatLocalDate, isValidTimeZone } from "./treatmentEngine";
+
+// Display the persisted cutoff, never reconstruct it from date-only ends_on.
+// Lists omit last_slot: project only the final eight days of the latest schedule
+// (the longest supported interval is seven days). No network requests.
+export function treatmentTiming(schedule, projectLast = true) {
+  if (
+    !schedule ||
+    schedule.duration_kind !== "finite" ||
+    !isValidTimeZone(schedule.timezone)
+  ) return null;
+  const end = Date.parse(schedule.end_exclusive_at);
+  if (!Number.isFinite(end)) return null;
+  let last = schedule.last_slot || null;
+  if (projectLast && !("last_slot" in schedule)) {
+    const slots = buildSlots(schedule, end - 8 * 86400000, end);
+    last = slots.length ? new Date(slots.at(-1)).toISOString() : null;
+  }
+  return {
+    end: schedule.end_exclusive_at,
+    last: Number.isFinite(Date.parse(last)) ? last : null,
+    start: schedule.mode === "interval" ? schedule.anchor_at : null,
+    startDate: schedule.mode === "daily_times" ? schedule.local_start_date : null,
+  };
+}
 
 // Presentation only: schedules, lifecycle and dose totals remain server-owned.
 export function treatmentProgress(record, now = Date.now()) {
@@ -55,12 +79,24 @@ export function treatmentDayState(slots = []) {
   return "future";
 }
 
-export function doseCanToggle(slot, readOnly = false, now = Date.now()) {
+export function doseDisplayStatus(slot, now = Date.now()) {
+  if (["scheduled", "missed"].includes(slot.status)) {
+    return Date.parse(slot.scheduled_at) > now ? "scheduled" : "missed";
+  }
+  return slot.status;
+}
+
+export function doseCycleActionKey(slot) {
+  if (slot.status === "taken") return "health.treatment_mark_not_taken";
+  if (slot.status === "skipped") return "health.treatment_reset_dose";
+  return "health.treatment_record_dose";
+}
+
+export function doseCanToggle(slot, readOnly = false) {
   return (
     !readOnly &&
     ["taken", "skipped", "missed", "scheduled"].includes(slot.status) &&
-    Number.isFinite(Date.parse(slot.scheduled_at)) &&
-    Date.parse(slot.scheduled_at) <= now
+    Number.isFinite(Date.parse(slot.scheduled_at))
   );
 }
 
