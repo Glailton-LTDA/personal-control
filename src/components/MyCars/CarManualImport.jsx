@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import AppModal from "../AppModal";
 import ActionBar from "../ui/ActionBar";
+import { CAR_MAX_INTERVAL_MONTHS } from "../../lib/carMaintenance";
 import { CarError, CarField } from "./CarCareUI";
 import {
   listCarDocuments,
@@ -344,7 +345,7 @@ export default function CarManualImport({
                         <input
                           type="number"
                           min="1"
-                          max="120"
+                          max={CAR_MAX_INTERVAL_MONTHS}
                           value={row.interval_months}
                           onChange={(e) =>
                             patch(row.id, { interval_months: e.target.value })

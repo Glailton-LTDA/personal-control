@@ -261,11 +261,11 @@ async function setup(page, theme = "dark") {
           vehicle_note: "Modelo conferido no manual de teste.",
           items: [
             {
-              description: "Substituir fluido de freio",
+              description: "Substituir correia sincronizadora",
               interval_km: null,
-              interval_months: 24,
-              source_page: 12,
-              evidence: "Substituir o fluido de freio a cada 24 meses.",
+              interval_months: 180,
+              source_page: 217,
+              evidence: "Substituir a correia a cada 240.000 km ou 15 anos.",
             },
             {
               description: "Inspecionar correia",
@@ -926,12 +926,12 @@ for (const width of [390, 768, 1440]) {
       .getByRole("button", { name: "Extrair serviços", exact: true })
       .click();
     await expect(
-      dialog.getByText("Substituir fluido de freio", { exact: true }),
+      dialog.getByText("Substituir correia sincronizadora", { exact: true }),
     ).toBeVisible();
     const candidate = dialog
       .locator("article")
       .filter({
-        has: page.getByText("Substituir fluido de freio", { exact: true }),
+        has: page.getByText("Substituir correia sincronizadora", { exact: true }),
       });
     await candidate.getByRole("checkbox").check();
     await dialog
@@ -946,7 +946,7 @@ for (const width of [390, 768, 1440]) {
       ),
     ).toBe(true);
     await page.screenshot({
-      path: `/workspace/artifacts/car-manual-import-2.19/import-${width}.png`,
+      path: `/workspace/artifacts/car-manual-import-2.20.2/import-${width}.png`,
       fullPage: false,
     });
     await dialog
@@ -955,11 +955,11 @@ for (const width of [390, 768, 1440]) {
     await expect(dialog).toBeHidden();
     expect(state.extractions).toHaveLength(1);
     const saved = state.plans.find(
-      (p) => p.description === "Substituir fluido de freio",
+      (p) => p.description === "Substituir correia sincronizadora",
     );
     expect(saved).toMatchObject({
-      interval_months: 24,
-      source_page: 12,
+      interval_months: 180,
+      source_page: 217,
       source_document_id: "manual",
       usage_mode: "normal",
     });

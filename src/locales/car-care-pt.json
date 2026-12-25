@@ -207,7 +207,11 @@
     "manual_unavailable": "A importação do manual está indisponível no momento.",
     "manual_extract_error": "Não foi possível extrair o plano. Confira o PDF e tente novamente.",
     "manual_interval_summary": "Km: {{km}} · Meses: {{months}}",
-    "manual_interval_unknown": "a confirmar"
+    "manual_interval_unknown": "a confirmar",
+    "manual_timeout": "A extração demorou mais que o limite e foi interrompida. O PDF continua anexado; tente novamente mais tarde.",
+    "manual_provider_error": "A IA está indisponível no momento. O PDF continua anexado; tente novamente mais tarde.",
+    "manual_invalid_result": "A IA retornou um plano incompleto ou inválido. Nenhum serviço foi salvo. Tente novamente mais tarde ou configure o plano manualmente.",
+    "manual_file_invalid": "Não foi possível ler este PDF. Confira se ele abre sem senha e envie um arquivo válido de até 10 MB."
   },
   "pushPrefs": {
     "type_cars": "Manutenções dos veículos"

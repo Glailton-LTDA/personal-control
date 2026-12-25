@@ -8,7 +8,7 @@ import {
   uploadCarDocument,
   validateCarFile,
 } from "../../lib/carData";
-import { carToday } from "../../lib/carMaintenance";
+import { carToday, CAR_MAX_INTERVAL_MONTHS } from "../../lib/carMaintenance";
 import { CarError, CarField, CarPreviousNotes } from "./CarCareUI";
 
 export default function CarServiceForm({
@@ -269,7 +269,7 @@ export default function CarServiceForm({
                         <input
                           type="number"
                           min="1"
-                          max="120"
+                          max={CAR_MAX_INTERVAL_MONTHS}
                           value={items[0].interval_months || ""}
                           onChange={(e) =>
                             itemPatch(0, { interval_months: e.target.value })

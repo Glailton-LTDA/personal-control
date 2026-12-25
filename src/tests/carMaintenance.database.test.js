@@ -100,6 +100,11 @@ beforeAll(async () => {
       "../../supabase/migrations/20261220034437_car_manual_import_and_revision_editing.sql",
     ),
   );
+  await pg.exec(
+    read(
+      "../../supabase/migrations/20261225194633_car_manual_long_intervals.sql",
+    ),
+  );
 }, 60000);
 afterAll(async () => pg?.close());
 beforeEach(async () => {
@@ -155,6 +160,62 @@ it("records multiple items once, keeps general/item notes and recomputes each se
     (await pg.query("select public.car_maintenance_overview($1) data", [CAR]))
       .rows[0].data.total,
   ).toBe(650);
+});
+
+it("supports 180/360-month maintenance intervals without rewriting existing plans or weakening ownership", async () => {
+  expect(
+    (
+      await pg.query(
+        "select interval_months from public.car_plan_items where id=$1",
+        [PLAN],
+      )
+    ).rows[0].interval_months,
+  ).toBe(12);
+  await pg.query(
+    "update public.car_plan_items set interval_months=180,interval_km=240000 where id=$1",
+    [PLAN],
+  );
+  expect(
+    (
+      await pg.query(
+        "select interval_months,next_date::text,next_km from public.car_plan_status where id=$1",
+        [PLAN],
+      )
+    ).rows,
+  ).toEqual([
+    { interval_months: 180, next_date: "2041-01-10", next_km: 280000 },
+  ]);
+  await pg.query(
+    "update public.car_plan_items set interval_months=360 where id=$1",
+    [PLAN],
+  );
+  for (const months of [0, -1, 361])
+    await denied(() =>
+      pg.query(
+        "update public.car_plan_items set interval_months=$1 where id=$2",
+        [months, PLAN],
+      ),
+    );
+  await actor(B);
+  await denied(() =>
+    pg.query(
+      "update public.car_plan_items set interval_months=180 where id=$1 returning id",
+      [PLAN],
+    ),
+  );
+  expect(
+    (await pg.query("select id from public.car_plan_items where id=$1", [PLAN]))
+      .rows,
+  ).toEqual([]);
+  await actor(A);
+  expect(
+    (
+      await pg.query(
+        "select interval_months from public.car_plan_items where id=$1",
+        [PLAN],
+      )
+    ).rows[0].interval_months,
+  ).toBe(360);
 });
 it("rolls back the complete transaction when an item points to another car", async () => {
   await admin();

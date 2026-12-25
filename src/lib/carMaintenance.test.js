@@ -186,6 +186,14 @@ it("validates plans including time-only and mileage-only intervals, source page 
   expect(() => carPlanPayload([{ ...p, interval_months: "" }])).toThrow(
     "interval_required",
   );
+  for (const months of [180, 360])
+    expect(
+      carPlanPayload([{ ...p, interval_months: months }])[0].interval_months,
+    ).toBe(months);
+  for (const months of [0, -1, 361, 1.5])
+    expect(() =>
+      carPlanPayload([{ ...p, interval_months: String(months) }]),
+    ).toThrow("invalid_number");
   expect(() =>
     carPlanPayload([{ ...p, reference_date: "2026-02-30" }]),
   ).toThrow("invalid_date");
