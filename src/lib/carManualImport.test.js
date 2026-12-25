@@ -17,12 +17,10 @@ const row = {
 };
 beforeEach(() => {
   state.owner = "owner";
-  state.invoke
-    .mockReset()
-    .mockResolvedValue({
-      data: { result: { vehicle_match: true, items: [row] } },
-      error: null,
-    });
+  state.invoke.mockReset().mockResolvedValue({
+    data: { result: { vehicle_match: true, items: [row] } },
+    error: null,
+  });
 });
 it("uses one explicit extraction request, a stable request id and a cancellation signal", async () => {
   const signal = new AbortController().signal;
@@ -75,6 +73,12 @@ it("maps server failures to translated codes without exposing messages, includin
     ["manual_import_limit", "manual_import_limit"],
     ["manual_processing", "manual_processing"],
     ["manual_unavailable", "manual_unavailable"],
+    ...[
+      "manual_timeout",
+      "manual_provider_error",
+      "manual_invalid_result",
+      "manual_file_invalid",
+    ].map((code) => [code, code]),
     ["auth_required", "auth_required"],
     ["not_authorized", "auth_required"],
     ["private secret", "manual_extract_error"],
@@ -147,4 +151,25 @@ it("rejects duplicates, capacity overflow, empty selections, missing provenance 
     [[row], [], "car", "pdf", "racing"],
   ])
     expect(() => importedCarPlanRows(...args)).toThrow();
+});
+
+it("preserves explicit 15-year intervals and original page references through client validation", () => {
+  const long = {
+    ...row,
+    interval_months: 180,
+    interval_km: 240000,
+    source_page: 217,
+  };
+  expect(
+    importedCarPlanRows([long], [], "car", "pdf", "normal")[0],
+  ).toMatchObject(long);
+  expect(() =>
+    importedCarPlanRows(
+      [{ ...long, interval_months: 361 }],
+      [],
+      "car",
+      "pdf",
+      "normal",
+    ),
+  ).toThrow("invalid_number");
 });

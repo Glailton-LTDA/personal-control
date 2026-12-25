@@ -207,7 +207,11 @@
     "manual_unavailable": "Manual importing is currently unavailable.",
     "manual_extract_error": "Could not extract the plan. Check the PDF and try again.",
     "manual_interval_summary": "Km: {{km}} · Months: {{months}}",
-    "manual_interval_unknown": "to confirm"
+    "manual_interval_unknown": "to confirm",
+    "manual_timeout": "Extraction took too long and was stopped. The PDF is still attached; try again later.",
+    "manual_provider_error": "The AI service is currently unavailable. The PDF is still attached; try again later.",
+    "manual_invalid_result": "The AI returned an incomplete or invalid plan. No services were saved. Try again later or configure the plan manually.",
+    "manual_file_invalid": "This PDF could not be read. Check that it opens without a password and upload a valid file of up to 10 MB."
   },
   "pushPrefs": {
     "type_cars": "Vehicle maintenance"

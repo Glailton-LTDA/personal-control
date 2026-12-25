@@ -222,3 +222,46 @@ O workflow canônico foi atualizado para fazer isso nas próximas publicações 
 A função exige o secret Gemini já usado pelo projeto; na ausência dele, informa
 indisponibilidade sem consumir a cota. Nenhuma migration nem função desta entrega
 foi aplicada em produção durante o desenvolvimento.
+
+## Correção de importação de PDFs — 2.20.2
+
+O servidor prepara o PDF já autorizado, sem nova chamada do navegador ao Storage.
+Lê somente os marcadores do índice interno com `pdf-lib@1.17.1`, sem OCR ou renderização
+na Edge Function. Quando encontra um capítulo de manutenção com limites identificáveis,
+copia suas páginas completas, as páginas iniciais de identificação e seções marcadas
+de vida útil do óleo. Inclui a página de fronteira entre seções para preservar texto
+que continue na mesma página do próximo título. Tabelas, símbolos, posição das colunas,
+notas e legendas seguem no PDF enviado ao modelo; não se usa texto linearizado para
+inferir os intervalos de uma tabela.
+
+A seleção tem limite de 32 páginas e travessia limitada do índice/destinos. PDFs sem
+marcadores compatíveis, com destinos não resolvidos ou capítulos grandes usam o PDF
+original, sem truncar arbitrariamente o capítulo. Não há busca remota de links do
+documento. PDFs que o parser não consegue abrir, incluindo arquivos protegidos por
+senha, são recusados antes da chamada à IA. O arquivo original anexado não é alterado.
+
+O modelo informa a página física do PDF que recebeu. Antes de gravar a extração, o
+servidor converte essa página para a página física do arquivo original, usando um
+mapa gerado localmente; páginas fora do recorte invalidam a resposta. Resultados
+anteriores em cache já usam as páginas originais e não passam pela conversão de novo.
+O mapeamento não depende do número impresso no rodapé do manual.
+
+Os intervalos em meses passam de 120 para 360 em todos os formulários do plano,
+validação da extração e constraint existente do banco. Isso permite, por exemplo,
+240.000 km ou 15 anos (180 meses), sem limitar indevidamente o resultado a 10 anos.
+Uma manutenção com intervalo dependente de outra ou ocorrência isolada continua
+exigindo revisão humana; não se inventa recorrência. Uso normal e severo continuam
+separados. A extração assistida não substitui a conferência do manual pelo usuário.
+
+A chamada externa mantém o limite de 60 segundos e uma única tentativa por análise.
+Timeout, indisponibilidade do provedor, resposta inválida e arquivo ilegível têm códigos
+controlados e mensagens PT/EN/ES. Logs contêm somente etapa e código, nunca PDF,
+resposta da IA, credenciais ou identificadores de usuários. Cache, idempotência, cota,
+RLS e revalidação das permissões do veículo permanecem nos mesmos contratos.
+
+Publicação: aplicar primeiro
+[`20261225194633_car_manual_long_intervals.sql`](../supabase/migrations/20261225194633_car_manual_long_intervals.sql),
+publicar a função `car-manual-extract` e depois o frontend 2.20.2. A migration amplia
+uma constraint; não apaga tabelas, registros ou histórico e não altera políticas ou RPCs.
+O Android usa a mesma coluna: ao adotar esses intervalos, deve aceitar até 360 meses.
+Nenhuma migration ou função desta correção foi publicada durante a preparação do PR.

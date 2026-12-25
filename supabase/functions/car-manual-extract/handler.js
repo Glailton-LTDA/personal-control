@@ -6,6 +6,7 @@ import {
   manualPrompt,
   manualResponseSchema,
 } from "./validation.js";
+import { originalManualPages } from "./pdf.js";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -42,7 +43,9 @@ export function createManualExtractHandler({
   createUserClient,
   createAdminClient,
   env,
+  preparePdf,
   fetchImpl = fetch,
+  logFailure = (detail) => console.warn("car_manual_extract_failed", detail),
 }) {
   return async function handler(req) {
     if (req.method === "OPTIONS")
@@ -60,7 +63,8 @@ export function createManualExtractHandler({
         env("GEMINI_KEY");
     if (!url || !key || !apiKey || !env("SUPABASE_SERVICE_ROLE_KEY"))
       return reply(503, "manual_unavailable");
-    let user, client, input, job;
+    let user, client, input, job, providerSignal;
+    let stage = "authorization";
     try {
       client = createUserClient(token);
       const identity = await client.auth.getUser();
@@ -80,11 +84,13 @@ export function createManualExtractHandler({
         p_language: input.language,
         p_request_id: input.request_id,
       };
+      stage = "claim";
       const claim = checked(await client.rpc("car_manual_import_claim", args));
       if (claim?.state === "completed")
         return reply(200, null, manualExtractionResult(claim.result));
       if (claim?.state !== "new") return reply(409, "manual_processing");
       job = claim.id;
+      stage = "download";
       const file = checked(
         await client.storage.from("car-documents").download(claim.storage_path),
       );
@@ -97,7 +103,16 @@ export function createManualExtractHandler({
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-")
         throw new Error("manual_file_invalid");
+      stage = "prepare";
+      req.signal.throwIfAborted();
+      const prepared = await preparePdf(bytes);
+      req.signal.throwIfAborted();
       const model = env("GEMINI_MODEL") || "gemini-flash-latest";
+      stage = "provider";
+      providerSignal = AbortSignal.any([
+        req.signal,
+        AbortSignal.timeout(60000),
+      ]);
       const response = await fetchImpl(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
@@ -106,7 +121,7 @@ export function createManualExtractHandler({
             "Content-Type": "application/json",
             "x-goog-api-key": apiKey,
           },
-          signal: AbortSignal.any([req.signal, AbortSignal.timeout(60000)]),
+          signal: providerSignal,
           body: JSON.stringify({
             contents: [
               {
@@ -116,7 +131,7 @@ export function createManualExtractHandler({
                   {
                     inlineData: {
                       mimeType: "application/pdf",
-                      data: base64(bytes),
+                      data: base64(prepared.bytes),
                     },
                   },
                 ],
@@ -132,16 +147,28 @@ export function createManualExtractHandler({
         },
       );
       if (!response.ok) throw new Error("manual_provider_error");
-      const envelope = JSON.parse(await boundedText(response.body, 262144));
-      const candidate = envelope.candidates?.[0];
-      if (candidate?.finishReason !== "STOP")
-        throw new Error("manual_invalid_result");
-      const text = candidate.content?.parts
-        ?.map((part) => (typeof part.text === "string" ? part.text : ""))
-        .join("");
-      const result = manualExtractionResult(JSON.parse(text));
+      stage = "result";
+      let result;
+      try {
+        const envelope = JSON.parse(await boundedText(response.body, 262144));
+        const candidate = envelope.candidates?.[0];
+        if (candidate?.finishReason !== "STOP") throw new Error();
+        const text = candidate.content?.parts
+          ?.filter((part) => !part.thought)
+          .map((part) => (typeof part.text === "string" ? part.text : ""))
+          .join("");
+        result = originalManualPages(
+          manualExtractionResult(JSON.parse(text)),
+          prepared.pages,
+        );
+      } catch (err) {
+        if (providerSignal.aborted) throw providerSignal.reason;
+        throw new Error("manual_invalid_result", { cause: err });
+      }
       // Recheck vehicle WRITE access and metadata after the external request.
+      stage = "permission";
       checked(await client.rpc("car_manual_import_claim", args));
+      stage = "persist";
       checked(
         await createAdminClient()
           .from("car_manual_imports")
@@ -170,19 +197,31 @@ export function createManualExtractHandler({
           /* No raw errors, PDF contents, tokens or provider responses are logged. */
         }
       }
-      const code = [
-        "manual_import_limit",
-        "not_authorized",
-        "manual_file_invalid",
-      ].includes(err?.message)
-        ? err.message
-        : "manual_error";
+      const code = req.signal.aborted
+        ? "manual_cancelled"
+        : providerSignal?.reason?.name === "TimeoutError" ||
+            err?.name === "TimeoutError"
+          ? "manual_timeout"
+          : [
+                "manual_import_limit",
+                "not_authorized",
+                "manual_file_invalid",
+                "manual_provider_error",
+                "manual_invalid_result",
+              ].includes(err?.message)
+            ? err.message
+            : "manual_error";
+      logFailure({ stage, code });
       return reply(
         code === "not_authorized"
           ? 403
           : code === "manual_import_limit"
             ? 429
-            : 422,
+            : code === "manual_timeout"
+              ? 504
+              : code === "manual_provider_error"
+                ? 502
+                : 422,
         code,
       );
     }

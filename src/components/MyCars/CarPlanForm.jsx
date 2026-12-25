@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import AppModal from "../AppModal";
 import ActionBar from "../ui/ActionBar";
+import { CAR_MAX_INTERVAL_MONTHS } from "../../lib/carMaintenance";
 import { saveCarPlan } from "../../lib/carData";
 import { CarError, CarField } from "./CarCareUI";
 export default function CarPlanForm({
@@ -111,7 +112,7 @@ export default function CarPlanForm({
                   <input
                     type="number"
                     min="1"
-                    max="120"
+                    max={CAR_MAX_INTERVAL_MONTHS}
                     value={row.interval_months}
                     onChange={(e) =>
                       patch(row.id, { interval_months: e.target.value })
