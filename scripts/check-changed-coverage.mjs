@@ -8,7 +8,7 @@ if (!/^[a-zA-Z0-9][a-zA-Z0-9/_.^~-]*$/.test(base)) throw new Error('Invalid cove
 const baseline = git('rev-parse', '--verify', `${base}^{commit}`);
 const coverage = JSON.parse(readFileSync('coverage/coverage-final.json', 'utf8'));
 const changes = new Map();
-const production = (file) => /^supabase\/functions\/car-manual-extract\/(handler|validation)\.js$/.test(file) || file === 'supabase/functions/_shared/car-reminders.js' || file === 'scripts/diagnose-finance-email.mjs' || (/^src\/.*\.(js|jsx)$/.test(file) || file === 'public/sw.js') && !/\.(test|spec)\.(js|jsx)$/.test(file) && !file.startsWith('src/tests/') || /^supabase\/functions\/send-finance-email\/(handler|template|delivery|probe)\.ts$/.test(file);
+const production = (file) => /^supabase\/functions\/car-manual-extract\/(handler|validation|pdf)\.js$/.test(file) || file === 'supabase/functions/_shared/car-reminders.js' || file === 'scripts/diagnose-finance-email.mjs' || (/^src\/.*\.(js|jsx)$/.test(file) || file === 'public/sw.js') && !/\.(test|spec)\.(js|jsx)$/.test(file) && !file.startsWith('src/tests/') || /^supabase\/functions\/send-finance-email\/(handler|template|delivery|probe)\.ts$/.test(file);
 let file;
 for (const line of git('diff', '--unified=0', '--diff-filter=AM', baseline, '--', 'src', 'public/sw.js', 'supabase/functions/send-finance-email', 'supabase/functions/car-manual-extract', 'scripts/diagnose-finance-email.mjs', 'supabase/functions/_shared/car-reminders.js').split('\n')) {
   if (line.startsWith('+++ b/')) {

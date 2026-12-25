@@ -45,7 +45,7 @@ export async function extractCarManual(
       /* Controlled UI errors only. */
     }
     throw new Error(
-      `carCare.${["manual_import_limit", "manual_processing", "manual_unavailable"].includes(code) ? code : code === "auth_required" || code === "not_authorized" ? "auth_required" : "manual_extract_error"}`,
+      `carCare.${["manual_import_limit", "manual_processing", "manual_unavailable", "manual_timeout", "manual_provider_error", "manual_invalid_result", "manual_file_invalid"].includes(code) ? code : code === "auth_required" || code === "not_authorized" ? "auth_required" : "manual_extract_error"}`,
     );
   }
   if (

@@ -1,4 +1,5 @@
 // Pure validation and scheduling shared by forms and the notification feed.
+export const CAR_MAX_INTERVAL_MONTHS = 360;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 export function carDate(value) {
   if (!datePattern.test(value || "")) return false;
@@ -110,7 +111,7 @@ export function carServicePayload(
           ? carInteger(item.interval_km, 1000000, 1)
           : null;
         const months = item.interval_months
-          ? carInteger(item.interval_months, 120, 1)
+          ? carInteger(item.interval_months, CAR_MAX_INTERVAL_MONTHS, 1)
           : null;
         if (!km && !months) throw new Error("carCare.interval_required");
         Object.assign(result, {
@@ -140,7 +141,7 @@ export function carPlanPayload(items) {
       ? carInteger(item.interval_km, 1000000, 1)
       : null;
     const interval_months = item.interval_months
-      ? carInteger(item.interval_months, 120, 1)
+      ? carInteger(item.interval_months, CAR_MAX_INTERVAL_MONTHS, 1)
       : null;
     if (!interval_km && !interval_months)
       throw new Error("carCare.interval_required");
@@ -200,7 +201,7 @@ export function carPlanState(plan, today = carToday()) {
 }
 export function carErrorKey(error) {
   return typeof error?.message === "string" &&
-    /^carCare\.(manual_import_limit|manual_processing|manual_unavailable|manual_extract_error|manual_existing_service|duplicate_service|revision_limit|invalid_history_filter|invalid_number|invalid_amount|invalid_url|choose_services|invalid_date|invalid_text|interval_required|plan_limit|file_invalid|file_large|attachment_retry|auth_required|conflict)$/.test(
+    /^carCare\.(manual_import_limit|manual_processing|manual_unavailable|manual_timeout|manual_provider_error|manual_invalid_result|manual_file_invalid|manual_extract_error|manual_existing_service|duplicate_service|revision_limit|invalid_history_filter|invalid_number|invalid_amount|invalid_url|choose_services|invalid_date|invalid_text|interval_required|plan_limit|file_invalid|file_large|attachment_retry|auth_required|conflict)$/.test(
       error.message,
     )
     ? error.message

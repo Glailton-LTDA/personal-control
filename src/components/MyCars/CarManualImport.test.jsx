@@ -290,7 +290,13 @@ it("paginates manual choices without invoking AI and retries read failures", asy
   await screen.findByRole("option", { name: "old.pdf" });
   fireEvent.click(screen.getByRole("button", { name: "carCare.next" }));
   await screen.findByRole("option", { name: "manual.pdf" });
-  expect(api.listCarDocuments).toHaveBeenCalledWith("owner", "car", null, 1, expect.any(AbortSignal));
+  expect(api.listCarDocuments).toHaveBeenCalledWith(
+    "owner",
+    "car",
+    null,
+    1,
+    expect.any(AbortSignal),
+  );
   fireEvent.click(screen.getByRole("button", { name: "carCare.previous" }));
   expect(extractCarManual).not.toHaveBeenCalled();
 });
@@ -358,3 +364,52 @@ it("honors the most recent file choice when validations finish out of order", as
     kind: "manual",
   });
 });
+
+it("lets a reviewed 15-year candidate be edited and saved, retaining the original PDF page", async () => {
+  extractCarManual.mockResolvedValue({
+    vehicle_match: true,
+    vehicle_note: "",
+    items: [
+      { ...item, interval_months: 180, interval_km: 240000, source_page: 217 },
+    ],
+  });
+  mount();
+  await analyze();
+  const months = screen.getByLabelText("carCare.interval_months");
+  expect(months).toHaveAttribute("max", "360");
+  expect(months).toHaveValue(180);
+  selectOil();
+  fireEvent.click(
+    screen.getByRole("button", { name: "carCare.manual_import_selected" }),
+  );
+  await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+  expect(api.saveCarPlan.mock.calls[0][2][0]).toMatchObject({
+    interval_months: 180,
+    source_page: 217,
+  });
+});
+
+it.each([
+  "manual_timeout",
+  "manual_provider_error",
+  "manual_invalid_result",
+  "manual_file_invalid",
+])(
+  "displays a safe %s error and keeps the existing attachment for retry without saving",
+  async (code) => {
+    extractCarManual.mockRejectedValueOnce(new Error(`carCare.${code}`));
+    mount();
+    await source();
+    fireEvent.click(
+      screen.getByRole("button", { name: "carCare.manual_extract" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      `carCare.${code}`,
+    );
+    expect(screen.getByLabelText("carCare.manual_choose_pdf")).toHaveValue(
+      "pdf",
+    );
+    expect(api.saveCarPlan).not.toHaveBeenCalled();
+    expect(extractCarManual).toHaveBeenCalledOnce();
+  },
+);

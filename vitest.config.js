@@ -14,7 +14,7 @@ export default defineConfig({
     css: true,
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.{js,jsx}', 'public/sw.js', 'supabase/functions/_shared/car-reminders.js', 'supabase/functions/car-manual-extract/{handler,validation}.js', 'supabase/functions/send-finance-email/{handler,template,delivery,probe}.ts', 'scripts/diagnose-finance-email.mjs'],
+      include: ['src/**/*.{js,jsx}', 'public/sw.js', 'supabase/functions/_shared/car-reminders.js', 'supabase/functions/car-manual-extract/{handler,validation,pdf}.js', 'supabase/functions/send-finance-email/{handler,template,delivery,probe}.ts', 'scripts/diagnose-finance-email.mjs'],
       exclude: ['src/**/*.{test,spec}.{js,jsx}', 'src/tests/**'],
       reporter: ['text', 'json', 'json-summary', 'html', 'lcov'],
       thresholds: { lines: 75, branches: 75, functions: 75, statements: 75 },

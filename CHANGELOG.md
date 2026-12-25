@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.20.2] - 2026-12-25
+
+- Meus Carros: importação do manual seleciona os capítulos de manutenção pelo índice interno do PDF, preservando tabelas, símbolos, notas e referências às páginas originais. PDFs sem índice compatível mantêm a leitura integral.
+- Intervalos de manutenção de até 360 meses, incluindo os 180 meses previstos em alguns manuais, com validação no servidor, formulário e banco.
+- Erros de timeout, indisponibilidade da IA, PDF inválido e resposta incompleta recebem mensagens próprias em PT/EN/ES; sem repetição automática da extração.
+- Migration `20261225194633_car_manual_long_intervals.sql` e função `car-manual-extract` devem ser publicadas antes do frontend. Nenhuma tabela ou dado é apagado.
+
 ## [2.20.1] - 2026-12-22
 
 - Guia médico: toque na dose alterna entre tomada, não tomada e sem registro; ao limpar, o horário define agendada ou atrasada. O mesmo ciclo vale para Hoje, lista, calendário e histórico.
