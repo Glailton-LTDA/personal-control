@@ -46,8 +46,12 @@ function checked({ data, error }) {
 export async function listHealth(
   userId,
   kind,
-  { page = 0, search = '', status, parent, before, after, name, category, soonestFirst = false, withCount = false } = {},
+  { page = 0, search = '', status, parent, before, after, name, category, soonestFirst = false, withCount = false, inbox = false } = {},
 ) {
+  if (kind === 'reminders' && inbox) {
+    owner(userId);
+    return checked(await supabase.rpc('health_notification_inbox', { p_page: page }));
+  }
   let query = supabase
     .from(table(kind))
     .select(HEALTH_FIELDS[kind], withCount ? { count: 'exact' } : undefined)

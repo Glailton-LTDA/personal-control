@@ -54,7 +54,7 @@ it("normalizes reminders, routes to the authorized vehicle and keeps preferences
   await waitFor(() => expect(s.feed().items).toHaveLength(1));
   const item = s.feed().items[0];
   expect(item).toMatchObject({
-    id: "cars:plan",
+    id: "cars:plan:2026-12-15:-",
     titleKey: "carCare.notification_title",
     titleParams: { service: "Oil", car: "Synthetic vehicle" },
     dateOnly: true,

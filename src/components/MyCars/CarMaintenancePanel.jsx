@@ -7,7 +7,7 @@ import { carPlanState } from "../../lib/carMaintenance";
 import CarServiceForm from "./CarServiceForm";
 import CarPlanForm from "./CarPlanForm";
 import CarManualForm from "./CarManualForm";
-import CarManualImport from "./CarManualImport";
+import CarServiceCatalogDialog from "./CarServiceCatalog";
 import { CarDate, CarDocument, CarError } from "./CarCareUI";
 import "./CarCare.css";
 
@@ -329,9 +329,9 @@ export default function CarMaintenancePanel({
                 <button
                   type="button"
                   className="btn-primary"
-                  onClick={() => setDialog({ type: "manual-import" })}
+                  onClick={() => setDialog({ type: "service-catalog" })}
                 >
-                  {t("carCare.import_manual_plan")}
+                  {t("carCare.catalog_title")}
                 </button>
               )}
             </section>
@@ -360,17 +360,8 @@ export default function CarMaintenancePanel({
           onSaved={serviceSaved}
         />
       )}
-      {dialog?.type === "manual-import" && (
-        <CarManualImport
-          userId={user.id}
-          car={current}
-          plans={plans}
-          onClose={() => setDialog(null)}
-          onSaved={() => {
-            setDialog(null);
-            refresh();
-          }}
-        />
+      {dialog?.type === "service-catalog" && (
+        <CarServiceCatalogDialog userId={user.id} onClose={() => setDialog(null)} />
       )}
       {dialog?.type === "plan" && (
         <CarPlanForm

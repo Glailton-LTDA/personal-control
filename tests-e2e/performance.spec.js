@@ -33,12 +33,14 @@ test.describe('PC-005 request budgets', { tag: '@responsive' }, () => {
         .poll(
           () =>
             requests.filter((r) =>
-              ['mf_transactions', 'health_reminders'].includes(r.table)
+              ['mf_transactions', 'health_notification_inbox'].includes(r.table)
             ).length
         )
         .toBe(2);
-      // One bounded, cached source was added to the existing global panel.
-      expect(requests, JSON.stringify(requests)).toHaveLength(6);
+      // One shared, cached read-state request replaces per-notification reading calls.
+      expect(requests.filter(r => r.table === "notification_read_state")).toHaveLength(1);
+      expect(requests.some(r => r.table === "car_service_catalog")).toBe(false);
+      expect(requests, JSON.stringify(requests)).toHaveLength(7);
       const carsFeed = requests.filter((r) => r.table === 'car_plan_status');
       expect(carsFeed).toHaveLength(1);
       expect(carsFeed[0].owner).toBe('eq.11111111-1111-4111-8111-111111111111');
@@ -69,7 +71,10 @@ test.describe('PC-005 request budgets', { tag: '@responsive' }, () => {
           (r) => r.table === 'mf_user_prefs' && r.method === 'GET'
         )
       ).toHaveLength(1);
-      expect(requests.filter((r) => r.table !== 'car_plan_status').length).toBeLessThanOrEqual(35);
+      expect(requests.filter((r) => r.table === 'notification_read_state')).toHaveLength(1);
+      // Keep the existing finance budget; account separately for the one shared
+      // read-state request added by the global notification center.
+      expect(requests.filter((r) => !['car_plan_status', 'notification_read_state'].includes(r.table)).length).toBeLessThanOrEqual(35);
       expect(requests.filter((r) => r.table === 'car_plan_status')).toHaveLength(1);
       expect(
         requests
@@ -84,7 +89,8 @@ test.describe('PC-005 request budgets', { tag: '@responsive' }, () => {
       expect(
         requests.filter((r) => r.table === 'mf_saved_reports')
       ).toHaveLength(0);
-      expect(requests.filter((r) => r.table !== 'car_plan_status').length).toBeLessThanOrEqual(28);
+      expect(requests.filter((r) => r.table === 'notification_read_state')).toHaveLength(1);
+      expect(requests.filter((r) => !['car_plan_status', 'notification_read_state'].includes(r.table)).length).toBeLessThanOrEqual(28);
       expect(requests.filter((r) => r.table === 'car_plan_status')).toHaveLength(1);
 
       requests.length = 0;

@@ -20,3 +20,7 @@
 }
 
 .notification-action-banner { position: fixed; top: 5rem; left: 1rem; right: 1rem; z-index: 1200; background: var(--bg-card); color: var(--text-main); border: 1px solid var(--glass-border); border-radius: 12px; padding: 1rem; box-shadow: 0 8px 24px #0004; }
+
+.notification-center-readbar {position:sticky;top:-1.5rem;z-index:2;background:var(--input-bg);padding:.75rem 0;display:flex;justify-content:flex-end;}
+.notification-center-readbar button {min-height:44px;white-space:normal;max-width:100%;}
+@media(max-width:600px){.notification-center-readbar{top:-1rem;}}

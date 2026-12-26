@@ -3,10 +3,16 @@ import { Bell, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import AppModal from "../AppModal";
+import { useNotificationReads } from "../../hooks/useNotificationReads";
 import { notificationSources } from "./registry";
 import "./NotificationCenter.css";
 
-export default function NotificationCenter({
+export default function NotificationCenter(props) {
+  return props.user?.id ? (
+    <OwnerNotificationCenter key={props.user.id} {...props} />
+  ) : null;
+}
+function OwnerNotificationCenter({
   user,
   navigate,
   showValues = true,
@@ -16,6 +22,17 @@ export default function NotificationCenter({
 }) {
   const { t, i18n } = useTranslation();
   const client = useQueryClient();
+  const reads = useNotificationReads(
+    user.id,
+    sources.some((source) => !modules || modules.includes(source.id)),
+  );
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const countId = useId();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("all");
@@ -40,9 +57,10 @@ export default function NotificationCenter({
   const enabled = sources.filter(
     (source) => !modules || modules.includes(source.id),
   );
-  const loading = enabled.some(
-    (source) => !feeds[source.id] || feeds[source.id].loading,
-  );
+  const loading =
+    reads.isPending ||
+    reads.isFetching ||
+    enabled.some((source) => !feeds[source.id] || feeds[source.id].loading);
   const total = enabled.reduce(
     (sum, source) =>
       sum + (feeds[source.id]?.error ? 0 : feeds[source.id]?.count || 0),
@@ -71,7 +89,12 @@ export default function NotificationCenter({
     setActionError(false);
     try {
       const value = await action();
-      if (value) setResult(['taken', 'snoozed', 'already_handled'].includes(value) ? value : 'action_done');
+      if (value)
+        setResult(
+          ["taken", "snoozed", "already_handled"].includes(value)
+            ? value
+            : "action_done",
+        );
     } catch {
       setActionError(true);
     } finally {
@@ -79,7 +102,47 @@ export default function NotificationCenter({
       setBusy(null);
     }
   };
-  const badge = total > 99 ? "99+" : `${total}${partial ? "+" : ""}`;
+  const markRead = async (item, source, openItem = false) => {
+    if (flight.current) return;
+    flight.current = true;
+    setBusy(item?.id || "all");
+    setActionError(false);
+    setResult(null);
+    try {
+      await reads.mark(
+        item
+          ? {
+              items: [
+                { source, key: item.id, event_at: item.readEventAt || item.at },
+              ],
+            }
+          : {
+              sources: visible.map((row) => row.id),
+            },
+      );
+      if (!alive.current) return;
+      if (openItem) {
+        close();
+        item.onOpen();
+      } else setResult(item ? "marked_read" : "all_marked_read");
+    } catch (error) {
+      if (alive.current)
+        setActionError(
+          error.message === "notifications.read_limit"
+            ? "read_limit"
+            : "read_error",
+        );
+    } finally {
+      flight.current = false;
+      if (alive.current) setBusy(null);
+    }
+  };
+  const badge =
+    total === 0 && partial
+      ? "•"
+      : total > 99
+        ? "99+"
+        : `${total}${partial ? "+" : ""}`;
   if (!user?.id) return null;
   return (
     <>
@@ -94,6 +157,8 @@ export default function NotificationCenter({
           publish,
           today,
           now: now.getTime(),
+          readState: reads.data,
+          readReady: reads.isSuccess && !reads.isFetching,
         }),
       )}
       <button
@@ -102,22 +167,29 @@ export default function NotificationCenter({
         data-testid="global-notifications-bell"
         aria-label={t("notifications.title")}
         title={t("notifications.title")}
-        aria-describedby={!loading && total > 0 ? countId : undefined}
+        aria-describedby={
+          !loading && (total > 0 || partial) ? countId : undefined
+        }
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
+          if (enabled.length) reads.refresh().catch(() => {});
           setOpen(true);
           setActionError(false);
         }}
       >
         <Bell size={20} />
-        {!loading && total > 0 && (
+        {!loading && (total > 0 || partial) && (
           <span
             className="notification-center-count"
             id={countId}
             aria-live="polite"
             aria-label={t(
-              partial ? "notifications.count_more" : "notifications.count",
+              partial && total === 0
+                ? "notifications.count_unknown"
+                : partial
+                  ? "notifications.count_more"
+                  : "notifications.count",
               { count: total },
             )}
           >
@@ -128,12 +200,44 @@ export default function NotificationCenter({
       {open && (
         <AppModal
           title={t("notifications.title")}
-          aria-describedby={!loading && total > 0 ? countId : undefined}
+          aria-describedby={
+            !loading && (total > 0 || partial) ? countId : undefined
+          }
           closeLabel={t("notifications.close")}
           onClose={close}
           className="notification-center-panel"
         >
           <p className="notification-center-hint">{t("notifications.hint")}</p>
+          <div className="notification-center-readbar">
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={
+                loading ||
+                !reads.isSuccess ||
+                !!busy ||
+                !visible.some(
+                  (source) =>
+                    feeds[source.id]?.count || feeds[source.id]?.lowerBound,
+                )
+              }
+              onClick={() => markRead()}
+            >
+              {t("notifications.mark_all_read")}
+            </button>
+          </div>
+          {reads.isError && (
+            <div role="alert">
+              <p>{t("notifications.read_error")}</p>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => reads.refetch()}
+              >
+                {t("notifications.retry")}
+              </button>
+            </div>
+          )}
           <div
             className="notification-center-filters"
             role="group"
@@ -159,7 +263,11 @@ export default function NotificationCenter({
           {result && <p role="status">{t(`notifications.${result}`)}</p>}
           {actionError && (
             <p role="alert" className="notification-center-error">
-              {t("notifications.action_error")}
+              {t(
+                typeof actionError === "string"
+                  ? `notifications.${actionError}`
+                  : "notifications.action_error",
+              )}
             </p>
           )}
           {!enabled.length && <p>{t("notifications.empty")}</p>}
@@ -232,15 +340,34 @@ export default function NotificationCenter({
                             <button
                               type="button"
                               className="btn-primary"
-                              onClick={() => {
-                                close();
-                                item.onOpen();
-                              }}
+                              disabled={
+                                !!busy || !reads.isSuccess || reads.isFetching
+                              }
+                              onClick={() => markRead(item, source.id, true)}
                             >
                               {t("notifications.open")}
                             </button>
-                            {item.actions?.map(action => <button key={action.id} type="button" className="btn-secondary"
-                              disabled={!!busy} onClick={() => dismiss(item, action.onRun)}>{t(action.labelKey)}</button>)}
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              disabled={
+                                !!busy || !reads.isSuccess || reads.isFetching
+                              }
+                              onClick={() => markRead(item, source.id)}
+                            >
+                              {t("notifications.mark_read")}
+                            </button>
+                            {item.actions?.map((action) => (
+                              <button
+                                key={action.id}
+                                type="button"
+                                className="btn-secondary"
+                                disabled={!!busy}
+                                onClick={() => dismiss(item, action.onRun)}
+                              >
+                                {t(action.labelKey)}
+                              </button>
+                            ))}
                             {item.onDismiss && (
                               <button
                                 type="button"

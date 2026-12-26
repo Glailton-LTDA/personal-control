@@ -4,7 +4,7 @@
     "close": "Close",
     "all": "All",
     "filter": "Filter by module",
-    "hint": "Alerts from your modules in one place. Push preferences are in app Settings.",
+    "hint": "Unread notices from your modules. Marking as read does not cancel reminders, record doses or make payments.",
     "count_one": "{{count}} notification",
     "count_other": "{{count}} notifications",
     "count_more": "At least {{count}} notifications available",
@@ -26,6 +26,14 @@
     "already_handled": "This reminder has already been handled or updated.",
     "notification_wrong_account": "Sign in to the account that received this notification to act.",
     "notification_action_expired": "This action has expired. Open the record to continue.",
-    "action_done": "Action completed."
+    "action_done": "Action completed.",
+    "mark_all_read": "Mark all as read",
+    "mark_read": "Mark as read",
+    "marked_read": "Notification marked as read.",
+    "all_marked_read": "Notifications marked as read. Reminders remain scheduled.",
+    "read_error": "Notification read status could not be updated. Try again.",
+    "read_limit": "Use “Mark all as read” to continue organising your notifications.",
+    "auth_required": "Sign in to access notifications.",
+    "count_unknown": "There are more notifications to check."
   }
 }
