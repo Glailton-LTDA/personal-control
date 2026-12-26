@@ -79,6 +79,7 @@ it.each(["medication", "appointment", "exam"])(
     expect(listHealth).toHaveBeenCalledWith("owner", "reminders", {
       page: 0,
       withCount: true,
+      inbox: true,
     });
     state.feed().items[0].onOpen();
     expect(state.navigate).toHaveBeenCalledWith(

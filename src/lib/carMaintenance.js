@@ -201,7 +201,7 @@ export function carPlanState(plan, today = carToday()) {
 }
 export function carErrorKey(error) {
   return typeof error?.message === "string" &&
-    /^carCare\.(manual_import_limit|manual_processing|manual_unavailable|manual_timeout|manual_provider_error|manual_invalid_result|manual_file_invalid|manual_extract_error|manual_existing_service|duplicate_service|revision_limit|invalid_history_filter|invalid_number|invalid_amount|invalid_url|choose_services|invalid_date|invalid_text|interval_required|plan_limit|file_invalid|file_large|attachment_retry|auth_required|conflict)$/.test(
+    /^carCare\.(catalog_error|manual_import_limit|manual_processing|manual_unavailable|manual_timeout|manual_provider_error|manual_invalid_result|manual_file_invalid|manual_extract_error|manual_existing_service|duplicate_service|revision_limit|invalid_history_filter|invalid_number|invalid_amount|invalid_url|choose_services|invalid_date|invalid_text|interval_required|plan_limit|file_invalid|file_large|attachment_retry|auth_required|conflict)$/.test(
       error.message,
     )
     ? error.message

@@ -1,3 +1,4 @@
+import { notificationDayStart } from "../notificationReadState";
 import { supabase } from "../supabase";
 import {
   planMFReminders,
@@ -17,7 +18,7 @@ const MAX_ROWS = 2000;
 const ACCOUNT_FIELDS =
   "id,name,account_type,currency,closing_day,due_day,closing_dynamic,due_business_days,linked_account_id,archived_at";
 const TX_FIELDS =
-  "id,type,amount,description,payment_date,due_date,status,account_id,invoice_close,installments_current,installments_total";
+  "id,type,amount,description,payment_date,due_date,status,account_id,invoice_close,installments_current,installments_total,updated_at";
 
 // Every request is bounded and owner-scoped. No history of transactions is
 // downloaded for card arithmetic: use the existing authoritative aggregates.
@@ -61,7 +62,7 @@ export function financeCandidateBounds(accounts, today, advanceDays=3) {
     );
   return clauses.join(",");
 }
-export async function loadFinanceNotifications(userId, today, advanceDays=3) {
+export async function loadFinanceNotifications(userId, today, advanceDays=3, readBefore) {
   if (!userId) throw new Error("auth_required");
   const accounts = await pages(() =>
     supabase
@@ -72,8 +73,9 @@ export async function loadFinanceNotifications(userId, today, advanceDays=3) {
   );
   const byId = Object.fromEntries(accounts.rows.map((a) => [a.id, a]));
   const bounds = financeCandidateBounds(accounts.rows, today, advanceDays);
-  const candidates = await pages(() =>
-    supabase
+  const afterRead = Date.parse(readBefore) >= Date.parse(notificationDayStart(today));
+  const candidates = await pages(() => {
+    let q = supabase
       .from("mf_transactions")
       .select(TX_FIELDS)
       .eq("user_id", userId)
@@ -81,11 +83,14 @@ export async function loadFinanceNotifications(userId, today, advanceDays=3) {
       .in("type", ["RECEITA", "DESPESA"])
       .or(bounds)
       .order("payment_date")
-      .order("id"),
-  );
+      .order("id");
+    if (afterRead) q = q.gt("updated_at", readBefore);
+    return q;
+  });
+  const updatedById = new Map(candidates.rows.map(row => [row.id, row.updated_at]));
   const tx = planMFReminders(
     candidates.rows.filter((row) => byId[row.account_id]),
-    { accountsById: byId, todayISO: today, limit: 51, advanceDays },
+    { accountsById: byId, todayISO: today, limit: MAX_ROWS, advanceDays },
   );
   const cards = accounts.rows.filter(
     (a) =>
@@ -97,7 +102,7 @@ export async function loadFinanceNotifications(userId, today, advanceDays=3) {
   );
   let invoice = [];
   let more = false;
-  if (cards.length) {
+  if (cards.length && !afterRead) {
     const ids = cards.map((a) => a.id);
     const [aggregated, settings, records] = await Promise.all([
       supabase
@@ -167,12 +172,11 @@ export async function loadFinanceNotifications(userId, today, advanceDays=3) {
     invoice = planMFInvoiceReminders(invoices, today, { limit: 11 });
   }
   return {
-    reminders: [...invoice.slice(0, 10), ...tx.slice(0, 50)],
+    reminders: [...invoice.slice(0, 10), ...tx.map(row => ({ ...row, updated_at: updatedById.get(row.txId) }))],
     hasMore:
       accounts.truncated ||
       candidates.truncated ||
       more ||
-      tx.length > 50 ||
       invoice.length > 10,
   };
 }

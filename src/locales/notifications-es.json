@@ -4,7 +4,7 @@
     "close": "Cerrar",
     "all": "Todas",
     "filter": "Filtrar por módulo",
-    "hint": "Avisos de tus módulos en un solo lugar. Las preferencias push están en los Ajustes de la aplicación.",
+    "hint": "Avisos no leídos de tus módulos. Marcar como leída no cancela recordatorios, registra dosis ni realiza pagos.",
     "count_one": "{{count}} notificación",
     "count_other": "{{count}} notificaciones",
     "count_more": "Al menos {{count}} notificaciones disponibles",
@@ -26,6 +26,14 @@
     "already_handled": "Este recordatorio ya fue atendido o actualizado.",
     "notification_wrong_account": "Inicia sesión en la cuenta que recibió esta notificación para actuar.",
     "notification_action_expired": "Esta acción ha caducado. Abre el registro para continuar.",
-    "action_done": "Acción completada."
+    "action_done": "Acción completada.",
+    "mark_all_read": "Marcar todas como leídas",
+    "mark_read": "Marcar como leída",
+    "marked_read": "Notificación marcada como leída.",
+    "all_marked_read": "Notificaciones marcadas como leídas. Los recordatorios siguen programados.",
+    "read_error": "No se pudo actualizar la lectura de las notificaciones. Inténtalo de nuevo.",
+    "read_limit": "Usa “Marcar todas como leídas” para seguir organizando tus notificaciones.",
+    "auth_required": "Inicia sesión para acceder a las notificaciones.",
+    "count_unknown": "Hay más notificaciones para consultar."
   }
 }

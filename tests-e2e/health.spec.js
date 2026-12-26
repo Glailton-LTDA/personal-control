@@ -1,3 +1,4 @@
+import { installNotificationReadMocks } from "./helpers/notificationReadMocks";
 import { test, expect } from '@playwright/test';
 import { Buffer } from 'node:buffer';
 
@@ -148,6 +149,7 @@ async function mockHealth(page, { language = 'pt', fail = false, report = 'Laudo
     }
     return route.fulfill({ json: single ? rows[0] || null : rows });
   });
+  await installNotificationReadMocks(page, { getHealth: () => reminders });
   await page.goto('/health/exams');
   await page.locator('input[type=email]').fill(user.email);
   await page.locator('input[type=password]').fill('test-password');

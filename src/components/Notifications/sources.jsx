@@ -1,3 +1,4 @@
+import { EMPTY_NOTIFICATION_READS, notificationIsRead, notificationEventAt } from "../../lib/notificationReadState";
 import { NOTIFICATION_DEFAULTS, NOTIFICATION_TYPES } from '../../lib/notificationPreferences';
 import { createNotificationIntent, runHealthNotificationAction } from '../../lib/notifications/healthActions';
 import { useEffect, useMemo, useRef } from "react";
@@ -31,6 +32,7 @@ export function HealthNotificationSource({
   now,
   active = true,
   preferences = NOTIFICATION_DEFAULTS,
+  readReady = true,
 }) {
   const uid = user.id;
   const commands = useRef(new Map());
@@ -39,17 +41,17 @@ export function HealthNotificationSource({
     queryKey: ["health", uid, "notification-feed"],
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
-      listHealth(uid, "reminders", { page: pageParam, withCount: true }),
+      listHealth(uid, "reminders", { page: pageParam, withCount: true, inbox: true }),
     getNextPageParam: (last, pages) =>
       last.hasNext ? pages.length : undefined,
-    enabled: sync.isSuccess,
+    enabled: sync.isSuccess && readReady,
     staleTime: 30000,
     gcTime: 0,
     refetchInterval: active ? 60000 : 300000,
     retry: 1,
   });
   const refreshOnOpen = query.refetch;
-  useRefreshOnOpen(active, sync.isSuccess, refreshOnOpen);
+  useRefreshOnOpen(active, sync.isSuccess && readReady, refreshOnOpen);
   const dismiss = useMutation({
     mutationFn: (id) => dismissHealth(uid, id),
     onSuccess: () => client.invalidateQueries({ queryKey: ["health", uid] }),
@@ -69,6 +71,7 @@ export function HealthNotificationSource({
         const id = row.medication_id || row.appointment_id || row.exam_id;
         return {
           id: `health:${row.id}`,
+          readEventAt: row.event_at || row.remind_at,
           title:
             row.medication?.name || row.appointment?.name || row.exam?.name,
           titleKey: `health.${kind}`,
@@ -127,23 +130,26 @@ export function HealthNotificationSource({
   return null;
 }
 
-export function FinanceNotificationSource({ user, navigate, publish, today, active = true, preferences = NOTIFICATION_DEFAULTS }) {
+export function FinanceNotificationSource({ user, navigate, publish, today, active = true, preferences = NOTIFICATION_DEFAULTS, readState = EMPTY_NOTIFICATION_READS, readReady = true }) {
   const advanceDays=preferences?.finance_reminder_days ?? 3;
+  const readBefore = readState?.watermarks?.minhasfinancas;
   const query = useQuery({
-    queryKey: ["mf-global-notifications", user.id, today, advanceDays],
-    queryFn: () => loadFinanceNotifications(user.id, today, advanceDays),
-    enabled: preferences !== null,
+    queryKey: ["mf-global-notifications", user.id, today, advanceDays, readBefore || ""],
+    queryFn: () => loadFinanceNotifications(user.id, today, advanceDays, ...(readBefore ? [readBefore] : [])),
+    enabled: preferences !== null && readReady,
     staleTime: 60000,
     gcTime: 0,
     refetchInterval: active ? 60000 : 300000,
     retry: 1,
   });
   const refreshOnOpen = query.refetch;
-  useRefreshOnOpen(active, preferences !== null, refreshOnOpen);
+  useRefreshOnOpen(active, preferences !== null && readReady, refreshOnOpen);
+  const unreadRows = useMemo(() => (query.data?.reminders || []).filter(row => !notificationIsRead(readState, "minhasfinancas", `minhasfinancas:${row.key}`, notificationEventAt(today, row.updated_at))), [query.data, readState, today]);
   const feed = useMemo(
     () => ({
-      items: (query.data?.reminders || []).map((row) => ({
+      items: unreadRows.slice(0, 60).map((row) => ({
         id: `minhasfinancas:${row.key}`,
+        readEventAt: notificationEventAt(today, row.updated_at),
         title: row.kind === "invoice_closed" ? undefined : row.description,
         titleKey: "minhasfinancas.rem_invoice_title",
         titleParams: { card: row.cardName },
@@ -164,14 +170,14 @@ export function FinanceNotificationSource({ user, navigate, publish, today, acti
           );
         },
       })),
-      count: query.data?.reminders.length || 0,
+      count: unreadRows.length,
       lowerBound: !!query.data?.hasMore,
       loading: preferences === null || query.isLoading,
       error: query.isError,
       refresh: query.refetch,
-      moreInModule: !!query.data?.hasMore,
+      moreInModule: !!query.data?.hasMore || unreadRows.length > 60,
     }),
-    [query.data, query.isLoading, query.isError, query.refetch, navigate, preferences, advanceDays],
+    [query.data, query.isLoading, query.isError, query.refetch, navigate, preferences, advanceDays, today, unreadRows],
   );
   usePublishFeed("minhasfinancas", feed, publish);
   return null;

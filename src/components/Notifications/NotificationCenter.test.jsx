@@ -15,6 +15,18 @@ vi.mock("react-i18next", () => ({
     i18n: { language: "en" },
   }),
 }));
+const reads = vi.hoisted(() => ({
+  mark: vi.fn(),
+  refetch: vi.fn(),
+  refresh: vi.fn(),
+  data: { watermarks: {}, receipts: [] },
+  isSuccess: true,
+  isPending: false,
+  isError: false,
+}));
+vi.mock("../../hooks/useNotificationReads", () => ({
+  useNotificationReads: () => reads,
+}));
 let health, finance, trip;
 const item = (id, extra = {}) => ({
   id,
@@ -71,6 +83,14 @@ const open = () => {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  Object.assign(reads, {
+    data: { watermarks: {}, receipts: [] },
+    isSuccess: true,
+    isPending: false,
+    isError: false,
+  });
+  reads.mark.mockResolvedValue(undefined);
+  reads.refresh.mockResolvedValue(undefined);
   health = feed([item("health")]);
   finance = feed([
     item("finance", {
@@ -80,7 +100,7 @@ beforeEach(() => {
   ]);
   trip = feed([item("trip")]);
 });
-it("combines module feeds in a single toolbar bell, filters, opens a record and restores focus", () => {
+it("combines module feeds in a single toolbar bell, filters, opens a record and restores focus", async () => {
   setup();
   expect(screen.getByLabelText("notifications.count:2")).toHaveTextContent("2");
   open();
@@ -89,7 +109,7 @@ it("combines module feeds in a single toolbar bell, filters, opens a record and 
   fireEvent.click(screen.getByRole("button", { name: "module.health" }));
   expect(screen.queryByText("Synthetic finance")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "notifications.open" }));
-  expect(health.items[0].onOpen).toHaveBeenCalled();
+  await waitFor(() => expect(health.items[0].onOpen).toHaveBeenCalled());
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getByTestId("global-notifications-bell")).toHaveFocus();
 });
@@ -202,12 +222,108 @@ it("includes every registered source by default even when it is not present in t
   open();
   expect(screen.getByText("Synthetic trip")).toBeVisible();
 });
-it('runs registered module actions once, keeps errors private and supports retry', async () => {
-  const run = vi.fn().mockRejectedValueOnce(new Error('private detail')).mockResolvedValue('snoozed');
-  health = feed([item('health', { actions: [{ id: 'snooze', labelKey: 'notifications.snooze', onRun: run }] })]);
-  setup(); open();
-  fireEvent.click(screen.getByRole('button', { name: 'notifications.snooze' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('notifications.action_error');
-  fireEvent.click(screen.getByRole('button', { name: 'notifications.snooze' }));
-  await screen.findByText('notifications.snoozed'); expect(run).toHaveBeenCalledTimes(2);
+it("runs registered module actions once, keeps errors private and supports retry", async () => {
+  const run = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("private detail"))
+    .mockResolvedValue("snoozed");
+  health = feed([
+    item("health", {
+      actions: [{ id: "snooze", labelKey: "notifications.snooze", onRun: run }],
+    }),
+  ]);
+  setup();
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "notifications.snooze" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "notifications.action_error",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "notifications.snooze" }));
+  await screen.findByText("notifications.snoozed");
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
+it("marks every enabled source in one batch, without invoking business or dismiss actions", async () => {
+  const dismiss = vi.fn(),
+    take = vi.fn();
+  health = feed([
+    item("health", {
+      onDismiss: dismiss,
+      actions: [{ id: "take", labelKey: "notifications.take", onRun: take }],
+    }),
+  ]);
+  setup();
+  open();
+  fireEvent.click(
+    screen.getByRole("button", { name: "notifications.mark_all_read" }),
+  );
+  await screen.findByText("notifications.all_marked_read");
+  expect(reads.mark).toHaveBeenCalledExactlyOnceWith({
+    sources: ["health", "minhasfinancas"],
+  });
+  expect(dismiss).not.toHaveBeenCalled();
+  expect(take).not.toHaveBeenCalled();
+});
+it("limits the batch to the selected module and marks individual rows without opening records", async () => {
+  setup();
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "module.health" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "notifications.mark_read" }),
+  );
+  await screen.findByText("notifications.marked_read");
+  expect(reads.mark).toHaveBeenCalledWith({
+    items: [
+      { source: "health", key: "health", event_at: "2026-11-18T08:00:00Z" },
+    ],
+  });
+  expect(health.items[0].onOpen).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "notifications.mark_all_read" }),
+  );
+  await waitFor(() =>
+    expect(reads.mark).toHaveBeenLastCalledWith({ sources: ["health"] }),
+  );
+});
+it("keeps failed read operations visible, prevents concurrent submissions and supports retry", async () => {
+  let finish;
+  reads.mark.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  setup();
+  open();
+  const button = screen.getByRole("button", {
+    name: "notifications.mark_all_read",
+  });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(reads.mark).toHaveBeenCalledOnce();
+  expect(button).toBeDisabled();
+  finish();
+  await screen.findByText("notifications.all_marked_read");
+  reads.mark.mockRejectedValueOnce(new Error("private"));
+  fireEvent.click(button);
+  await screen.findByText("notifications.read_error");
+  expect(screen.getByText("Synthetic health")).toBeVisible();
+  reads.mark.mockRejectedValueOnce(new Error("notifications.read_limit"));
+  fireEvent.click(button);
+  await screen.findByText("notifications.read_limit");
+});
+it("shows shared-state failures and unknown counts without pretending there are no notifications", () => {
+  Object.assign(reads, { isSuccess: false, isError: true });
+  health = { ...health, count: 0, items: [], lowerBound: true };
+  finance = feed([]);
+  setup();
+  open();
+  expect(screen.getByText("notifications.read_error")).toBeVisible();
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "notifications.retry" })[0],
+  );
+  expect(reads.refetch).toHaveBeenCalled();
+  expect(
+    screen.getByLabelText("notifications.count_unknown:0"),
+  ).toHaveTextContent("•");
 });

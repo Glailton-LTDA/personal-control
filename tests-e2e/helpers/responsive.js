@@ -1,3 +1,4 @@
+import { installNotificationReadMocks } from "./notificationReadMocks";
 import { expect } from '@playwright/test';
 export const responsiveOwner = '11111111-1111-4111-8111-111111111111';
 export const longName =
@@ -265,6 +266,7 @@ export async function mockResponsiveApp(page, { theme = 'dark' } = {}) {
       },
     });
   });
+  table._notificationReads = await installNotificationReadMocks(page, { getHealth: () => table.health_reminders || [] });
   return table;
 }
 export async function loginResponsive(page) {
