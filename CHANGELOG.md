@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.21.0] - 2026-12-26
+
+- Meus Carros: catálogo geral com 37 operações do manual, disponível para qualquer veículo, com seleção de vários serviços, observações e cadastro de serviços pessoais reutilizáveis.
+- O cadastro não aplica intervalos de outro modelo nem cria revisões ou manutenções automaticamente. O acesso ao catálogo substitui a importação por IA na interface atual; PDFs e históricos são preservados.
+- Notificações: marcar uma ou todas como lidas, com estado persistido por usuário e módulo. A leitura não cancela pushes, registra doses ou efetua pagamentos; novos avisos continuam aparecendo.
+- Leitura em lote cobre também notificações fora da primeira página. Estado compartilhado com outros dispositivos, contadores e consultas limitadas, sem chamadas anônimas. Traduções PT/EN/ES.
+- Aplicar `20261225215116_car_general_service_catalog.sql` e `20261225215117_global_notification_read_state.sql` antes do frontend; sem alteração dos registros históricos de revisões ou dos estados de entrega dos lembretes.
+
 ## [2.20.2] - 2026-12-25
 
 - Meus Carros: importação do manual seleciona os capítulos de manutenção pelo índice interno do PDF, preservando tabelas, símbolos, notas e referências às páginas originais. PDFs sem índice compatível mantêm a leitura integral.

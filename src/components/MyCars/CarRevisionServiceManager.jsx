@@ -1,3 +1,4 @@
+import { CarServiceCatalog } from "./CarServiceCatalog";
 import React, { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -60,6 +61,7 @@ export function RevisionServiceActions({
           userId={userId}
           car={car}
           target={dialog.target}
+          knownNames={knownNames}
           onClose={() => setDialog(null)}
           onSaved={saved}
         />
@@ -82,10 +84,13 @@ export function RevisionServiceEditor({
   car,
   target,
   editIndex = null,
+  knownNames = [],
   onClose,
   onSaved,
 }) {
   const { t, i18n } = useTranslation();
+  const [catalogItems, setCatalogItems] = useState([]);
+  const [catalogCreating, setCatalogCreating] = useState(false);
   const client = useQueryClient();
   const initial =
     editIndex === null ? null : target.record.service_items[editIndex];
@@ -120,14 +125,14 @@ export function RevisionServiceEditor({
           : "carCare.edit_revision_item",
       )}
       closeLabel={t("common.close")}
-      onClose={() => !busy && onClose()}
+      onClose={() => !busy && !catalogCreating && onClose()}
       className="car-care-modal"
     >
       <form
         className="car-care-form"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (flight.current) return;
+          if (flight.current || catalogCreating) return;
           flight.current = true;
           setBusy(true);
           setError(null);
@@ -141,16 +146,25 @@ export function RevisionServiceEditor({
                   ? initial.plan_id
                   : null,
             };
+            const additions =
+              editIndex === null
+                ? [...catalogItems, ...(description.trim() ? [item] : [])]
+                : [item];
+            if (!additions.length) throw new Error("carCare.choose_services");
             if (target.source === "legacy")
-              await addLegacyRevisionServices(userId, car.id, target.km, date, [
-                item,
-              ]);
+              await addLegacyRevisionServices(
+                userId,
+                car.id,
+                target.km,
+                date,
+                additions,
+              );
             else
               await saveCarRevisionServices(
                 userId,
                 car.id,
                 target.record,
-                [item],
+                additions,
                 editIndex,
               );
             onSaved();
@@ -175,29 +189,58 @@ export function RevisionServiceEditor({
             ),
           })}
         </p>
-        <fieldset disabled={busy} className="car-care-stack">
-          <CarField label={t("carCare.service")}>
-            <input
-              required
-              maxLength={160}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              list={datalist}
+        <fieldset disabled={busy || catalogCreating} className="car-care-stack">
+          {editIndex === null && (
+            <CarServiceCatalog
+              userId={userId}
+              selected={catalogItems}
+              onChange={setCatalogItems}
+              knownNames={
+                target.source === "service"
+                  ? (target.record.service_items || []).map(
+                      (item) => item.description,
+                    )
+                  : knownNames
+              }
+              limit={
+                target.source === "service"
+                  ? 30 - (target.record.service_items?.length || 0)
+                  : 30
+              }
+              busy={busy}
+              customName={description}
+              onCustomNameChange={setDescription}
+              customNotes={notes}
+              onCustomNotesChange={setNotes}
+              onBusyChange={setCatalogCreating}
             />
-          </CarField>
-          <datalist id={datalist}>
-            {names.map((name) => (
-              <option value={name} key={name} />
-            ))}
-          </datalist>
-          <CarField label={t("carCare.item_notes")}>
-            <textarea
-              maxLength={4000}
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </CarField>
+          )}
+          {editIndex !== null && (
+            <>
+              <CarField label={t("carCare.service")}>
+                <input
+                  required={!catalogItems.length}
+                  maxLength={160}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  list={datalist}
+                />
+              </CarField>
+              <datalist id={datalist}>
+                {names.map((name) => (
+                  <option value={name} key={name} />
+                ))}
+              </datalist>
+              <CarField label={t("carCare.item_notes")}>
+                <textarea
+                  maxLength={4000}
+                  rows={3}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </CarField>
+            </>
+          )}
           {target.source === "legacy" && (
             <CarField label={t("carCare.service_date")}>
               <input
@@ -214,12 +257,12 @@ export function RevisionServiceEditor({
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy}
+            disabled={busy || catalogCreating}
             onClick={onClose}
           >
             {t("common.cancel")}
           </button>
-          <button className="btn-primary" disabled={busy}>
+          <button className="btn-primary" disabled={busy || catalogCreating}>
             {t(busy ? "common.saving" : "carCare.save_service")}
           </button>
         </ActionBar>

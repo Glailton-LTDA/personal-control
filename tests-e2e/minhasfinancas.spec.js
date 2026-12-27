@@ -1,3 +1,4 @@
+import { installNotificationReadMocks } from "./helpers/notificationReadMocks";
 import { test, expect } from '@playwright/test';
 import notificationConfig from '../supabase/functions/_shared/notification-preferences.json' with {type:'json'};
 
@@ -746,6 +747,7 @@ test.describe('Minhas Finanças — E2E (Fase 9)', () => {
         }),
       });
     });
+    await installNotificationReadMocks(page);
   });
 
   test('resumo com dados semeados e navegação por todas as telas', async ({ page }) => {

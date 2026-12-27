@@ -4,7 +4,7 @@
     "close": "Fechar",
     "all": "Todas",
     "filter": "Filtrar por módulo",
-    "hint": "Avisos dos seus módulos em um só lugar. As preferências de push ficam nos Ajustes do aplicativo.",
+    "hint": "Avisos não lidos dos seus módulos. Marcar como lida não cancela lembretes, registra doses ou efetua pagamentos.",
     "count_one": "{{count}} notificação",
     "count_other": "{{count}} notificações",
     "count_more": "Pelo menos {{count}} notificações disponíveis",
@@ -26,6 +26,14 @@
     "already_handled": "Este lembrete já foi atendido ou atualizado.",
     "notification_wrong_account": "Entre na conta que recebeu esta notificação para agir.",
     "notification_action_expired": "Esta ação expirou. Abra o registro para continuar.",
-    "action_done": "Ação concluída."
+    "action_done": "Ação concluída.",
+    "mark_all_read": "Marcar todas como lidas",
+    "mark_read": "Marcar como lida",
+    "marked_read": "Notificação marcada como lida.",
+    "all_marked_read": "Notificações marcadas como lidas. Os lembretes continuam programados.",
+    "read_error": "Não foi possível atualizar a leitura das notificações. Tente novamente.",
+    "read_limit": "Use “Marcar todas como lidas” para continuar organizando suas notificações.",
+    "auth_required": "Entre na sua conta para acessar as notificações.",
+    "count_unknown": "Há outras notificações para consultar."
   }
 }

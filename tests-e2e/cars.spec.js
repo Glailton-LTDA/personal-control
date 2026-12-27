@@ -550,7 +550,7 @@ test("keeps one-off services independent and opens manual/plan configuration on 
   await expect(
     dialog.getByRole("link", { name: "Buscar manual online" }),
   ).toHaveAttribute("target", "_blank");
-  await expect(dialog.getByText(/importar sugestões do PDF/)).toBeVisible();
+  await expect(dialog.getByText(/catálogo geral/)).toBeVisible();
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );
@@ -893,81 +893,31 @@ test("adds and records services inside an old revision without creating a new vi
 });
 
 for (const width of [390, 768, 1440]) {
-  test(`imports a reviewed maintenance plan from its PDF without horizontal overflow at ${width}px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    const state = await setup(page, width === 768 ? "light" : "dark");
-    state.documents.push({
-      id: "manual",
-      car_id: "car",
-      kind: "manual",
-      ready: true,
-      file_name: "manual-sintetico.pdf",
-      storage_path: "synthetic/manual.pdf",
-    });
-    await page
-      .getByRole("button", { name: "Importar plano do manual", exact: true })
-      .click();
-    const dialog = page.getByRole("dialog");
-    await expect(
-      dialog.getByRole("option", { name: "manual-sintetico.pdf" }),
-    ).toBeAttached();
-    expect(state.extractions).toHaveLength(0);
-    await dialog
-      .getByRole("combobox", { name: "Manual em PDF", exact: true })
-      .selectOption("manual");
-    await dialog
-      .getByLabel("Conferi modelo, ano e motorização do veículo.", {
-        exact: true,
-      })
-      .check();
-    await dialog
-      .getByRole("button", { name: "Extrair serviços", exact: true })
-      .click();
-    await expect(
-      dialog.getByText("Substituir correia sincronizadora", { exact: true }),
-    ).toBeVisible();
-    const candidate = dialog
-      .locator("article")
-      .filter({
-        has: page.getByText("Substituir correia sincronizadora", { exact: true }),
-      });
-    await candidate.getByRole("checkbox").check();
-    await dialog
-      .getByLabel(
-        "Conferi os itens selecionados no manual e a condição de uso.",
-        { exact: true },
-      )
-      .check();
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
-    await page.screenshot({
-      path: `/workspace/artifacts/car-manual-import-2.20.2/import-${width}.png`,
-      fullPage: false,
-    });
-    await dialog
-      .getByRole("button", { name: "Importar selecionados", exact: true })
-      .click();
-    await expect(dialog).toBeHidden();
-    expect(state.extractions).toHaveLength(1);
-    const saved = state.plans.find(
-      (p) => p.description === "Substituir correia sincronizadora",
-    );
-    expect(saved).toMatchObject({
-      interval_months: 180,
-      source_page: 217,
-      source_document_id: "manual",
-      usage_mode: "normal",
-    });
-    expect(
-      state.plans.some((p) => p.description === "Inspecionar correia"),
-    ).toBe(false);
-    expect(state.services).toHaveLength(0);
-  });
+ test(`selects general catalogue services for one revision without AI at ${width}px`, async ({page}) => {
+  await page.setViewportSize({width,height:950});const state=await setup(page,width===768?'light':'dark');
+  await page.getByRole('button',{name:'Catálogo de serviços',exact:true}).click();
+  let dialog=page.getByRole('dialog');await expect(dialog.getByText('Troca sintética de óleo',{exact:true})).toBeVisible();
+  await dialog.getByRole('button',{name:'Fechar',exact:true}).click();
+  await page.getByRole('button',{name:'Registrar revisão',exact:true}).click();dialog=page.getByRole('dialog');
+  await dialog.getByLabel('Data da revisão',{exact:true}).fill('2026-12-25');await dialog.getByLabel('Quilometragem',{exact:true}).fill('60000');
+  await dialog.getByRole('button',{name:'Salvar',exact:true}).click();
+  const detail=page.locator('.car-revision-detail');await detail.getByRole('button',{name:'Adicionar serviço',exact:true}).click();dialog=page.getByRole('dialog');
+  await dialog.getByRole('checkbox',{name:'Troca sintética de óleo',exact:true}).check();
+  await dialog.getByRole('checkbox',{name:'Inspeção sintética dos freios',exact:true}).check();
+  await dialog.getByText('Observações deste serviço',{exact:true}).first().click();
+  await dialog.getByLabel('Observações: Troca sintética de óleo',{exact:true}).fill('Óleo especificado no veículo de teste.');
+  await dialog.getByLabel('Serviço',{exact:true}).fill('Serviço pessoal de teste');
+  await dialog.getByRole('button',{name:'Cadastrar serviço',exact:true}).click();
+  await expect(dialog.getByRole('checkbox',{name:'Serviço pessoal de teste',exact:true})).toBeChecked();
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  await expect(dialog.getByRole('button',{name:'Salvar',exact:true})).toBeInViewport();
+  await page.screenshot({path:`/workspace/artifacts/service-catalog-2.21/catalog-${width}.png`});
+  await dialog.getByRole('button',{name:'Salvar',exact:true}).click();
+  await expect(detail.getByText('Troca sintética de óleo',{exact:true})).toBeVisible();
+  expect(state.services).toHaveLength(1);expect(state.services[0].service_items).toHaveLength(3);
+  expect(state.services[0].service_items[0].notes).toBe('Óleo especificado no veículo de teste.');
+  expect(state.extractions).toHaveLength(0);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ });
 }
 test("deletes a service from a revision while retaining its identity, total and receipt", async ({
   page,
