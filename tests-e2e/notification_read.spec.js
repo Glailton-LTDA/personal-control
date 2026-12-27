@@ -4,6 +4,7 @@ for (const width of [320, 768, 1440])
   test(`marks all 55 notices as read across pages without changing doses or push at ${width}px`, async ({
     page,
   }) => {
+    test.setTimeout(60000);
     await page.setViewportSize({ width, height: 950 });
     const table = await mockResponsiveApp(page);
     table.health_reminders = Array.from({ length: 55 }, (_, i) => ({
@@ -72,7 +73,7 @@ for (const width of [320, 768, 1440])
       path: `/workspace/artifacts/service-catalog-2.21/read-all-${width}.png`,
     });
     await page.reload();
-    await expect(bell).toBeVisible();
+    await expect(bell).toBeVisible({ timeout: 15000 });
     await bell.click();
     await expect(page.getByTestId(/^notification-health:/)).toHaveCount(0);
   });

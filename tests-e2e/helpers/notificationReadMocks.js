@@ -35,30 +35,46 @@ export async function installNotificationReadMocks(
     calls = [],
     catalog = syntheticCatalog.map((row) => ({ ...row }));
   const now = () => new Date().toISOString();
-  await page.route("**/rest/v1/rpc/notification_read_state", (route) =>
-    route.fulfill({ json: state }),
+  const headers = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers":
+      "authorization, apikey, x-client-info, content-type, api-version",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  };
+  const handle = (handler) => async (route) => {
+    if (route.request().method() === "OPTIONS")
+      return route.fulfill({ status: 204, headers });
+    return handler(route);
+  };
+  const reply = (route, json) => route.fulfill({ headers, json });
+  await page.route(
+    "**/rest/v1/rpc/notification_read_state",
+    handle((route) => reply(route, state)),
   );
-  await page.route("**/rest/v1/rpc/notification_mark_read", async (route) => {
-    const body = route.request().postDataJSON();
-    calls.push(body);
-    if (body.p_sources) {
-      const stamp = await now();
-      for (const source of body.p_sources) state.watermarks[source] = stamp;
-      state.receipts = state.receipts.filter(
-        (row) => !body.p_sources.includes(row.source),
-      );
-    } else
-      for (const item of body.p_items) {
+  await page.route(
+    "**/rest/v1/rpc/notification_mark_read",
+    handle(async (route) => {
+      const body = route.request().postDataJSON();
+      calls.push(body);
+      if (body.p_sources) {
+        const stamp = await now();
+        for (const source of body.p_sources) state.watermarks[source] = stamp;
         state.receipts = state.receipts.filter(
-          (row) => row.source !== item.source || row.key !== item.key,
+          (row) => !body.p_sources.includes(row.source),
         );
-        state.receipts.push(item);
-      }
-    return route.fulfill({ json: state });
-  });
+      } else
+        for (const item of body.p_items) {
+          state.receipts = state.receipts.filter(
+            (row) => row.source !== item.source || row.key !== item.key,
+          );
+          state.receipts.push(item);
+        }
+      return reply(route, state);
+    }),
+  );
   await page.route(
     "**/rest/v1/rpc/health_notification_inbox",
-    async (route) => {
+    handle(async (route) => {
       const stamp = await now(),
         pageNumber = route.request().postDataJSON().p_page || 0;
       const rows = getHealth()
@@ -84,28 +100,29 @@ export async function installNotificationReadMocks(
             ),
         );
       rows.sort((a, b) => a.remind_at.localeCompare(b.remind_at));
-      return route.fulfill({
-        json: {
-          rows: rows.slice(pageNumber * 20, pageNumber * 20 + 20),
-          total: rows.length,
-          hasNext: rows.length > (pageNumber + 1) * 20,
-        },
+      return reply(route, {
+        rows: rows.slice(pageNumber * 20, pageNumber * 20 + 20),
+        total: rows.length,
+        hasNext: rows.length > (pageNumber + 1) * 20,
       });
-    },
+    }),
   );
-  await page.route("**/rest/v1/car_service_catalog*", async (route) => {
-    if (route.request().method() === "POST") {
-      const row = {
-        id: `custom-${catalog.length}`,
-        ...route.request().postDataJSON(),
-        labels: {},
-        source_page: null,
-        source_file: null,
-      };
-      catalog.push(row);
-      return route.fulfill({ json: row });
-    }
-    return route.fulfill({ json: catalog });
-  });
+  await page.route(
+    "**/rest/v1/car_service_catalog*",
+    handle(async (route) => {
+      if (route.request().method() === "POST") {
+        const row = {
+          id: `custom-${catalog.length}`,
+          ...route.request().postDataJSON(),
+          labels: {},
+          source_page: null,
+          source_file: null,
+        };
+        catalog.push(row);
+        return reply(route, row);
+      }
+      return reply(route, catalog);
+    }),
+  );
   return { state, calls, catalog };
 }
