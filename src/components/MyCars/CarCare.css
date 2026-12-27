@@ -613,3 +613,14 @@
     display: none;
   }
 }
+
+.car-catalog-options {display:grid;gap:.6rem;min-width:0;}
+.car-catalog-option {display:grid;gap:.35rem;padding:.75rem;border:1px solid var(--glass-border);border-radius:12px;min-width:0;overflow-wrap:anywhere;}
+.car-catalog-option .car-care-check {margin:0;align-items:flex-start;}
+.car-catalog-option textarea {width:100%;box-sizing:border-box;}
+.car-catalog-option small {display:block;}
+
+.car-catalog-options {max-height:min(36dvh,280px);overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;}
+
+.car-catalog-option textarea {padding:.7rem;border:1px solid var(--glass-border);border-radius:10px;background:var(--input-bg);color:var(--text-main);font:inherit;min-height:4.5rem;resize:vertical;}
+@media(max-width:480px){.car-care-stack:has(> .car-catalog-options) > .car-care-two{grid-template-columns:minmax(0,1fr);}}

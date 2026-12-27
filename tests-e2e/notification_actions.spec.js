@@ -1,3 +1,4 @@
+import { installNotificationReadMocks } from "./helpers/notificationReadMocks";
 import { test, expect } from '@playwright/test';
 import { mockResponsiveApp, loginResponsive, responsiveOwner } from './helpers/responsive';
 const reminderId='33333333-3333-4333-8333-333333333333';
@@ -16,6 +17,7 @@ async function medicalActions(page) {
   await page.route('**/rest/v1/health_doses*',route=>route.fulfill({json:null}));
   await page.route('**/rest/v1/health_medication_schedules*',route=>route.fulfill({json:{dose_text_snapshot:'1 comprimido'}}));
   await page.route('**/rest/v1/rpc/health_dose_record',route=>{writes.push({type:'take',body:route.request().postDataJSON()});dismissed=true;return route.fulfill({json:{row_version:1}});});
+  await installNotificationReadMocks(page,{getHealth:()=>dismissed?[]:[row()]});
   return {writes,row};
 }
 for(const width of [320,768,1440]) {

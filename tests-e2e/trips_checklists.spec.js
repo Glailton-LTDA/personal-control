@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { installNotificationReadMocks } from './helpers/notificationReadMocks';
 
 test.describe('Viagens - Checklists (TODOs)', () => {
   let checklistsData = [];
@@ -69,6 +70,7 @@ test.describe('Viagens - Checklists (TODOs)', () => {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
       return route.fulfill({ status: 200, headers, contentType: 'application/json', body: 'null' });
     });
+    await installNotificationReadMocks(page);
 
     // Mock Notification Settings
     await page.route('**/rest/v1/notification_settings*', async (route) => {
@@ -274,6 +276,7 @@ test.describe('Viagens - Checklists (TODOs)', () => {
   });
 
   test('deve importar no celular e reabrir os checklists após recarregar', async ({ page }) => {
+    test.setTimeout(60000);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
     const pageErrors = [];

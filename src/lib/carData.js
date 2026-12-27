@@ -559,16 +559,13 @@ export async function carDocumentUrl(userId, document) {
   if (!url) throw new Error("carCare.error");
   return url;
 }
-export async function loadCarNotifications(userId, today) {
+export async function loadCarNotifications(userId, today, readBefore) {
   await auth(userId);
   const day = new Date(`${today}T12:00:00Z`);
   day.setUTCDate(day.getUTCDate() + 14);
-  const rows =
-    checked(
-      await supabase
-        .from("car_plan_status")
+  let query = supabase.from("car_plan_status")
         .select(
-          "id,car_id,car_name,description,next_km,next_date,current_km,last_service_date,last_service_km",
+          "id,car_id,car_name,description,next_km,next_date,current_km,last_service_date,last_service_km,updated_at",
         )
         .eq("user_id", userId)
         .eq("enabled", true)
@@ -577,10 +574,9 @@ export async function loadCarNotifications(userId, today) {
         .or(
           `next_date.lte.${day.toISOString().slice(0, 10)},km_remaining.lte.500`,
         )
-        .order("id")
-        .limit(51),
-    ) || [];
-  return rows;
+        .order("id");
+  if (Date.parse(readBefore) >= Date.parse(`${today}T00:00:00`)) query = query.gt("updated_at", readBefore);
+  return checked(await query.limit(51)) || [];
 }
 
 export async function listCarPreviousNotes(userId, carId, item) {

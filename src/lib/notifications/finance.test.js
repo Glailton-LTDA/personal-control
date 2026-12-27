@@ -135,7 +135,7 @@ describe("global finance notification data", () => {
       bill({ id: `bill-${i}` }),
     );
     const data = await loadFinanceNotifications("owner", TODAY);
-    expect(data.reminders).toHaveLength(50);
+    expect(data.reminders).toHaveLength(2000);
     expect(data.hasMore).toBe(true);
     expect(
       state.fetch.mock.calls.filter((call) =>

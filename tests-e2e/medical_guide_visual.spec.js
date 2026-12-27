@@ -120,6 +120,9 @@ async function mockTreatments(page, theme) {
   ];
   await page.route("**/rest/v1/rpc/health_*", (route) => {
     const name = new URL(route.request().url()).pathname.split("/").at(-1);
+    // The global inbox belongs to the shared notification fixture. This
+    // treatment-only override must not replace its paginated response with {}.
+    if (name === "health_notification_inbox") return route.fallback();
     const body = route.request().postDataJSON();
     requests.push({ name, body });
     let data = {};
