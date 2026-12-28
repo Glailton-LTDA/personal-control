@@ -171,7 +171,7 @@
     "revision_copy_selected_other": "{{count}} serviços selecionados",
     "revision_already_present": "Já está nesta revisão",
     "revision_add_selected": "Adicionar selecionados",
-    "revision_limit": "Uma revisão aceita até 30 serviços.",
+    "revision_limit": "O conteúdo da revisão é muito grande. Reduza o texto das observações e tente novamente.",
     "duplicate_service": "Um dos serviços já está nesta revisão. Confira a seleção antes de salvar.",
     "single_history_title": "Serviços avulsos",
     "revision_record_item": "Registrar",
@@ -235,7 +235,11 @@
     "catalog_group_body": "Carroceria e segurança",
     "catalog_group_electrical": "Sistema elétrico",
     "catalog_group_custom": "Meus serviços",
-    "catalog_custom_revision_hint": "Use “Cadastrar serviço” para reutilizar este nome no seu catálogo ou salve apenas nesta revisão."
+    "catalog_custom_revision_hint": "Use “Cadastrar serviço” para reutilizar este nome no seu catálogo ou salve apenas nesta revisão.",
+    "catalog_select_all": "Selecionar todos",
+    "catalog_clear_all": "Desmarcar todos",
+    "catalog_select_visible": "Selecionar visíveis",
+    "catalog_clear_visible": "Desmarcar visíveis"
   },
   "pushPrefs": {
     "type_cars": "Manutenções dos veículos"

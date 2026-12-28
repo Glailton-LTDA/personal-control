@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Receipt, Eye, Trash2, Plus, Tag, X, Calculator, Target } from 'lucide-react';
+import { Receipt, Eye, Trash2, Plus, Tag, X, Calculator, Target, ArrowLeftRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -57,6 +57,8 @@ import { useMFTxLink } from '../../hooks/useMFIntegrationOptions';
 import MFRepeatModal from './MFRepeatModal';
 import MFChoiceDialog from './MFChoiceDialog';
 import MFCalculator from './MFCalculator';
+import MFRecentAmounts from './MFRecentAmounts';
+import MFTransferAccountFields from './MFTransferAccountFields';
 import { generateUUID } from '../../lib/offline/db';
 
 /** Atalho de navegação (mesmo evento usado pelo Resumo). */
@@ -98,6 +100,7 @@ const emptyForm = {
   description: '',
   amount: '',
   account_id: '',
+  transfer_account_id: '',
   category_id: '',
   payment_date: toISODate(new Date()),
   due_date: '',
@@ -223,6 +226,7 @@ export default function MFTransacaoScreen({
   // Autocomplete da descrição (só na criação): lista aberta + destaque.
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [suggestIndex, setSuggestIndex] = useState(0);
+  const [pickedDescription, setPickedDescription] = useState(null);
   const [saving, setSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   // Repetição na criação: 'none' (lançamento único) | 'repeat'
@@ -255,6 +259,9 @@ export default function MFTransacaoScreen({
   const operationChildIdsRef = useRef([]);
 
   const isEdit = !!tx;
+  const isTransfer = form.type === 'TRANSFERENCIA';
+  const invoiceTransfer = isTransfer && Boolean(tx?.invoice_close);
+  const transferAccounts = accounts.filter(account => !account.archived_at || account.id === tx?.account_id || account.id === tx?.transfer_account_id);
   const isEstorno = mode === 'estorno' && !isEdit;
 
   useEffect(() => {
@@ -262,6 +269,7 @@ export default function MFTransacaoScreen({
     setCategoryTouched(false);
     setSuggestOpen(false);
     setSuggestIndex(0);
+    setPickedDescription(null);
     setRepeatMode('none');
     setRepeatConfig({ initial: 1, count: 2, periodicity: 'MONTHLY', amountMode: 'parcela' });
     setRepeatOpen(false);
@@ -285,6 +293,7 @@ export default function MFTransacaoScreen({
         description: tx.description ?? '',
         amount: tx.amount != null ? (Math.abs(Number(tx.amount)) || 0).toFixed(2).replace('.', ',') : '',
         account_id: tx.account_id ?? '',
+        transfer_account_id: tx.transfer_account_id ?? '',
         category_id: tx.category_id ?? '',
         payment_date: tx.payment_date ?? toISODate(new Date()),
         due_date: tx.due_date ?? '',
@@ -771,6 +780,7 @@ export default function MFTransacaoScreen({
       }
       return next;
     });
+    setPickedDescription({ name: String(row.description ?? ''), type: row.type });
     setCategoryTouched(true);
     setSuggestOpen(false);
     // Tags do lançamento original (como no app original) — o valor
@@ -1056,6 +1066,21 @@ export default function MFTransacaoScreen({
       return;
     }
 
+    if (isTransfer) {
+      const from = transferAccounts.find(account => account.id === form.account_id);
+      const to = transferAccounts.find(account => account.id === form.transfer_account_id);
+      if (!from || !to || from.id === to.id || (invoiceTransfer && to.id !== tx.transfer_account_id) ||
+          (to.account_type === 'CARTAO' && !invoiceTransfer) ||
+          (from.account_type === 'CARTAO' && from.id !== tx?.account_id)) {
+        toast.error(t('minhasfinancas.transfer_invalid_accounts'));
+        return;
+      }
+      if ((from.currency || 'BRL') !== (to.currency || 'BRL')) {
+        toast.error(t('minhasfinancas.transfer_currency_mismatch'));
+        return;
+      }
+    }
+
     // O ciclo fecha na própria data de fechamento, independentemente
     // do mês de vencimento ou de ser a fatura selecionada por padrão.
     if (
@@ -1094,7 +1119,7 @@ export default function MFTransacaoScreen({
       user_id: user.id,
       account_id: form.account_id,
       type: isEstorno ? 'DESPESA' : form.type,
-      ...(form.type === 'TRANSFERENCIA' ? { transfer_account_id: tx?.transfer_account_id ?? null } : {}),
+      ...(isTransfer ? { transfer_account_id: form.transfer_account_id } : {}),
       description: form.description.trim(),
       amount: each * sign,
       payment_date: form.payment_date,
@@ -1280,6 +1305,7 @@ export default function MFTransacaoScreen({
               ids: others.map((row) => row.id),
               patch: {
                 account_id: base.account_id,
+                ...(isTransfer ? { transfer_account_id: base.transfer_account_id } : {}),
                 description: base.description,
                 amount: base.amount,
                 category_id: base.category_id,
@@ -1585,7 +1611,7 @@ export default function MFTransacaoScreen({
               color: 'var(--primary)',
             }}
           >
-            <Receipt size={22} />
+            {isTransfer ? <ArrowLeftRight size={22} /> : <Receipt size={22} />}
           </div>
           <div style={{ minWidth: 0 }}>
             <div
@@ -1594,7 +1620,7 @@ export default function MFTransacaoScreen({
               <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 800 }}>
                 {t(
                   isEdit
-                    ? 'minhasfinancas.tx_title_edit'
+                    ? isTransfer ? 'minhasfinancas.transfer_edit_title' : 'minhasfinancas.tx_title_edit'
                     : isEstorno
                       ? 'minhasfinancas.tx_title_estorno'
                       : 'minhasfinancas.tx_title_new'
@@ -1612,7 +1638,7 @@ export default function MFTransacaoScreen({
                 color: 'var(--text-muted)',
               }}
             >
-              {t('minhasfinancas.tx_form_desc')}
+              {t(isTransfer ? 'minhasfinancas.transfer_edit_description' : 'minhasfinancas.tx_form_desc')}
               {isEdit && tx?.installments_total
                 ? ` · ${t('minhasfinancas.tx_installment_of', {
                     current: tx.installments_current,
@@ -1643,6 +1669,7 @@ export default function MFTransacaoScreen({
             required
             value={form.description}
             onChange={(event) => {
+              setPickedDescription(null);
               handleDescriptionChange(event);
               setSuggestIndex(0);
               setSuggestOpen(true);
@@ -1759,6 +1786,20 @@ export default function MFTransacaoScreen({
           )}
         </div>
 
+        {isTransfer && <MFTransferAccountFields accounts={transferAccounts}
+          from={form.account_id} to={form.transfer_account_id}
+          originalFrom={tx?.account_id} originalTo={tx?.transfer_account_id}
+          lockedDestination={invoiceTransfer} disabled={saving}
+          onFromChange={id => setForm(prev => {
+            const from = accounts.find(account => account.id === id);
+            const to = accounts.find(account => account.id === prev.transfer_account_id);
+            const keep = invoiceTransfer || (to && to.id !== id && (to.currency || 'BRL') === (from?.currency || 'BRL'));
+            return { ...prev, account_id: id, transfer_account_id: keep ? prev.transfer_account_id : '' };
+          })}
+          onToChange={id => setForm(prev => ({ ...prev, transfer_account_id: id }))}
+          onSwap={() => setForm(prev => ({ ...prev, account_id: prev.transfer_account_id, transfer_account_id: prev.account_id }))}
+        />}
+
         {/* Valor / Conta / Categoria / Status */}
         <div style={{ ...screenGrid, marginBottom: '1rem' }}>
           <div className="input-group">
@@ -1787,6 +1828,10 @@ export default function MFTransacaoScreen({
                 <Calculator size={16} />
               </button>
             </div>
+            {!isEdit && !isEstorno && <MFRecentAmounts user={user}
+              description={pickedDescription?.type === form.type && pickedDescription.name.trim() === form.description.trim() ? pickedDescription.name : ''}
+              type={form.type} currency={selectedAccount?.currency || 'BRL'} disabled={saving}
+              onPick={amount => setForm(prev => ({ ...prev, amount }))} />}
             {amountCalcOpen && (
               <MFCalculator
                 testId="mf-tx-calc"
@@ -1807,6 +1852,7 @@ export default function MFTransacaoScreen({
               />
             )}
           </div>
+          {!isTransfer && <>
           <div className="input-group">
             <label>{t('minhasfinancas.tx_account_label')}</label>
             <MFAccountSelect
@@ -1855,6 +1901,7 @@ export default function MFTransacaoScreen({
               </p>
             )}
           </div>
+          </>}
           {!isEstorno && !isCardExpense && (
             <div className="input-group">
               <label>{t('minhasfinancas.tx_status_label')}</label>

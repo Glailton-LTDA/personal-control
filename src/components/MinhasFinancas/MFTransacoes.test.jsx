@@ -3,6 +3,8 @@ import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MFTransacoes from './MFTransacoes';
+import { loadFinanceRecentAmounts } from '../../lib/financeRecentAmounts';
+vi.mock('../../lib/financeRecentAmounts', () => ({ loadFinanceRecentAmounts: vi.fn() }));
 
 // Mock react-i18next
 vi.mock('react-i18next', () => ({
@@ -277,6 +279,7 @@ const openDetailEdit = async (rowTestId) => {
 describe('Tela de Lançamentos (Fase 3)', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
+    loadFinanceRecentAmounts.mockResolvedValue([]);
     localStorage.setItem('pc_skip_confirmations', 'true');
     // Default do histórico: as mesmas linhas do mock (o hook real funciona
     // sem .range — ver mfSelectAll — então os consumidores esperam os dados)
@@ -2368,6 +2371,7 @@ describe('Tela de Lançamentos (Fase 3)', () => {
 describe('Lançamentos — estreito (mobile, cartões por dia, sem scroll lateral)', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
+    loadFinanceRecentAmounts.mockResolvedValue([]);
     localStorage.setItem('pc_skip_confirmations', 'true');
     const mocked = await import('../../lib/supabase');
     allTxMock.mockReturnValue({
@@ -2547,4 +2551,203 @@ describe('Lançamentos — estreito (mobile, cartões por dia, sem scroll latera
       restoreViewport();
     }
   });
+  it('shows recent values only after selecting a description and fills the amount only on click', async () => {
+    allTxMock.mockReturnValue({
+      data: [
+        {
+          id: 'old',
+          type: 'DESPESA',
+          description: 'Água',
+          amount: 32,
+          payment_date: '2026-10-01',
+          account_id: 'acc-1',
+        },
+      ],
+    });
+    loadFinanceRecentAmounts.mockResolvedValue([
+      { id: 'a', amount: '32.00' },
+      { id: 'b', amount: '30.10' },
+      { id: 'c', amount: '28.00' },
+    ]);
+    renderScreen();
+    await screen.findAllByTestId('mf-tx-row');
+    openAdd('expense');
+    fireEvent.change(screen.getByTestId('mf-tx-description'), {
+      target: { value: 'Ag' },
+    });
+    expect(loadFinanceRecentAmounts).not.toHaveBeenCalled();
+    fireEvent.mouseDown(await screen.findByTestId('mf-tx-suggest-item-0'));
+    const badges = await screen.findAllByTestId('mf-recent-amount');
+    expect(badges).toHaveLength(3);
+    expect(screen.getByTestId('mf-tx-amount')).toHaveValue('');
+    fireEvent.click(badges[1]);
+    expect(screen.getByTestId('mf-tx-amount')).toHaveValue('30,10');
+    fireEvent.change(screen.getByTestId('mf-tx-description'), {
+      target: { value: 'Outra descrição' },
+    });
+    expect(screen.queryAllByTestId('mf-recent-amount')).toHaveLength(0);
+  });
+  it('edits the destination of an existing transfer using the same row and preserves its paid state', async () => {
+    const mocked = await import('../../lib/supabase');
+    const row = {
+      id: 'tx-transfer-edit',
+      account_id: 'acc-1',
+      transfer_account_id: 'acc-0',
+      type: 'TRANSFERENCIA',
+      description: 'Reserva',
+      amount: 32.1,
+      payment_date: '2026-10-06',
+      effective_date: '2026-10-06',
+      status: 'PAGO',
+      recurrence: 'NONE',
+      notes: 'Original note',
+    };
+    mocked.__txRows.push(row);
+    try {
+      renderScreen();
+      await screen.findByText('Reserva');
+      fireEvent.click(screen.getByTestId(`mf-tx-edit-${row.id}`));
+      await screen.findByTestId('mf-tx-detail');
+      fireEvent.click(screen.getByTestId('mf-tx-detail-edit'));
+      await screen.findByText('minhasfinancas.transfer_edit_title');
+      expect(screen.queryByTestId('mf-tx-category')).toBeNull();
+      expect(screen.getByTestId('mf-tx-transfer-to')).toHaveTextContent(
+        'AAA Arquivada',
+      );
+      fireEvent.click(screen.getByTestId('mf-tx-transfer-to'));
+      fireEvent.click(screen.getByTestId('mf-tx-transfer-to-option-acc-3'));
+      fireEvent.click(screen.getByTestId('mf-tx-save'));
+      const chain = mocked.supabase.from('mf_transactions');
+      await waitFor(() => expect(chain.update).toHaveBeenCalled());
+      expect(chain.update.mock.calls.at(-1)[0]).toMatchObject({
+        type: 'TRANSFERENCIA',
+        account_id: 'acc-1',
+        transfer_account_id: 'acc-3',
+        amount: 32.1,
+        status: 'PAGO',
+        effective_date: '2026-10-06',
+        notes: 'Original note',
+      });
+      expect(chain.eq).toHaveBeenCalledWith('id', row.id);
+      expect(chain.insert).not.toHaveBeenCalled();
+    } finally {
+      const index = mocked.__txRows.findIndex((tx) => tx.id === row.id);
+      if (index >= 0) mocked.__txRows.splice(index, 1);
+    }
+  });
+
+  it.each(['swap', 'currency', 'same', 'invoice', 'series', 'mismatch', 'card'])(
+    'preserves transfer rules while editing: %s',
+    async (scenario) => {
+      const mocked = await import('../../lib/supabase');
+      const row = {
+        id: 'tx-transfer-rules',
+        account_id: 'acc-1',
+        transfer_account_id: ['invoice', 'card'].includes(scenario)
+          ? 'acc-card'
+          : scenario === 'mismatch'
+            ? 'acc-2'
+            : scenario === 'same'
+              ? 'acc-1'
+              : 'acc-3',
+        type: 'TRANSFERENCIA',
+        description: 'Transfer rules',
+        amount: 25.1,
+        payment_date: '2026-10-06',
+        status: 'PENDENTE',
+        auto_settle: true,
+        recurrence: scenario === 'series' ? 'MONTHLY' : 'NONE',
+        is_fixed: scenario === 'series',
+        ...(scenario === 'invoice' ? { invoice_close: '2026-10-25' } : {}),
+      };
+      const child = {
+        ...row,
+        id: 'tx-transfer-child',
+        parent_transaction_id: row.id,
+        payment_date: '2026-11-06',
+      };
+      mocked.__txRows.push(row);
+      if (scenario === 'series') mocked.__txRows.push(child);
+      try {
+        renderScreen();
+        await screen.findByTestId(`mf-tx-edit-${row.id}`);
+        await openDetailEdit(`mf-tx-edit-${row.id}`);
+        expect(screen.getByTestId('mf-tx-type-badge')).toHaveTextContent(
+          'minhasfinancas.add_transfer',
+        );
+        if (scenario === 'currency') {
+          fireEvent.click(screen.getByTestId('mf-tx-transfer-from'));
+          fireEvent.click(screen.getByTestId('mf-tx-transfer-from-option-acc-2'));
+          expect(screen.getByTestId('mf-tx-transfer-to')).not.toHaveTextContent(
+            'Inter',
+          );
+          fireEvent.click(screen.getByTestId('mf-tx-save'));
+          const toast = (await import('react-hot-toast')).default;
+          await waitFor(() =>
+            expect(toast.error).toHaveBeenCalledWith(
+              'minhasfinancas.transfer_invalid_accounts',
+            ),
+          );
+          expect(
+            mocked.supabase.from('mf_transactions').update,
+          ).not.toHaveBeenCalled();
+          return;
+        }
+        if (['same', 'mismatch', 'card'].includes(scenario)) {
+          fireEvent.click(screen.getByTestId('mf-tx-save'));
+          const toast = (await import('react-hot-toast')).default;
+          await waitFor(() =>
+            expect(toast.error).toHaveBeenCalledWith(
+              scenario === 'mismatch'
+                ? 'minhasfinancas.transfer_currency_mismatch'
+                : 'minhasfinancas.transfer_invalid_accounts',
+            ),
+          );
+          expect(
+            mocked.supabase.from('mf_transactions').update,
+          ).not.toHaveBeenCalled();
+          return;
+        }
+        if (scenario === 'invoice') {
+          expect(screen.getByTestId('mf-tx-transfer-to')).toBeDisabled();
+          expect(screen.getByTestId('mf-tx-transfer-swap')).toBeDisabled();
+        } else fireEvent.click(screen.getByTestId('mf-tx-transfer-swap'));
+        fireEvent.click(screen.getByTestId('mf-tx-save'));
+        if (scenario === 'series') {
+          await screen.findByTestId('mf-tx-edit-fixed-dialog');
+          fireEvent.click(screen.getByTestId('mf-tx-edit-fixed-all'));
+        }
+        const chain = mocked.supabase.from('mf_transactions');
+        await waitFor(() => expect(chain.update).toHaveBeenCalled());
+        const calls = chain.update.mock.calls.map((call) => call[0]);
+        expect(calls[0]).toMatchObject({
+          type: 'TRANSFERENCIA',
+          account_id: scenario === 'invoice' ? 'acc-1' : 'acc-3',
+          transfer_account_id: scenario === 'invoice' ? 'acc-card' : 'acc-1',
+          status: 'PENDENTE',
+          auto_settle: true,
+          amount: 25.1,
+        });
+        expect(calls[0]).not.toHaveProperty('invoice_close');
+        expect(calls[0]).not.toHaveProperty('parent_transaction_id');
+        if (scenario === 'series') {
+          await waitFor(() => expect(chain.update).toHaveBeenCalledTimes(2));
+          expect(chain.update.mock.calls[1][0]).toMatchObject({
+            account_id: 'acc-3',
+            transfer_account_id: 'acc-1',
+          });
+          expect(chain.update.mock.calls[1][0]).not.toHaveProperty(
+            'payment_date',
+          );
+          expect(chain.update.mock.calls[1][0]).not.toHaveProperty('status');
+        }
+      } finally {
+        for (const id of [row.id, child.id]) {
+          const i = mocked.__txRows.findIndex((tx) => tx.id === id);
+          if (i >= 0) mocked.__txRows.splice(i, 1);
+        }
+      }
+    },
+  );
+
 });

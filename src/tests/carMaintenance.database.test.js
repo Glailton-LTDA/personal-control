@@ -105,6 +105,7 @@ beforeAll(async () => {
       "../../supabase/migrations/20261225194633_car_manual_long_intervals.sql",
     ),
   );
+  await pg.exec(read("../../supabase/migrations/20261227011107_car_revision_item_payload_limits.sql"));
 }, 60000);
 afterAll(async () => pg?.close());
 beforeEach(async () => {
@@ -1470,4 +1471,67 @@ it("deletes pre-upgrade services with null timestamps while preserving their his
       )
     ).rows,
   ).toEqual([]);
+});
+
+it("saves a complete catalogue with 37 services, preserving idempotency and owner isolation", async () => {
+  const p = payload({
+    items: Array.from({ length: 37 }, (_, i) => ({
+      description: `Catalogue ${i}`,
+      notes: "",
+    })),
+  });
+  await save(p);
+  await save(p);
+  expect(
+    (
+      await pg.query(
+        "select jsonb_array_length(service_items) n from car_services where id=$1",
+        [SERVICE],
+      )
+    ).rows[0].n,
+  ).toBe(37);
+  await actor(B);
+  await denied(() => save(p));
+});
+it("retains the payload size guard when item count is no longer restricted", async () => {
+  await denied(() =>
+    save(
+      payload({
+        items: Array.from({ length: 37 }, (_, i) => ({
+          description: `Catalogue ${i}`,
+          notes: "x".repeat(4000),
+        })),
+      }),
+    ),
+  );
+  expect(
+    (await pg.query("select count(*)::integer n from car_services")).rows[0].n,
+  ).toBe(0);
+});
+it("adds 37 services to a legacy revision with the existing transaction and retry ids", async () => {
+  await pg.query(
+    "insert into car_maintenance(car_id,km_milestone,description,amount) values($1,50000,'Existing',0)",
+    [CAR],
+  );
+  const items = Array.from({ length: 37 }, (_, i) => ({
+    id: `60000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    description: `Catalogue ${i}`,
+    notes: "",
+  }));
+  await pg.query(
+    "select car_legacy_revision_add_services($1,50000,$2,$3::jsonb)",
+    [CAR, "2026-12-20", JSON.stringify(items)],
+  );
+  await pg.query(
+    "select car_legacy_revision_add_services($1,50000,$2,$3::jsonb)",
+    [CAR, "2026-12-20", JSON.stringify(items)],
+  );
+  expect(
+    (
+      await pg.query(
+        "select count(*)::integer n from car_maintenance where car_id=$1 and km_milestone=50000",
+        [CAR],
+      )
+    ).rows[0].n,
+  ).toBe(38);
 });

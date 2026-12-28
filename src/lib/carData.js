@@ -20,15 +20,17 @@ const checked = ({ data, error }) => {
   if (error)
     throw new Error(
       error.code === "23505" &&
-        error.message?.includes("car_plan_items_name_unique")
+      error.message?.includes("car_plan_items_name_unique")
         ? "carCare.manual_existing_service"
         : error.message === "duplicate_service"
           ? "carCare.duplicate_service"
           : error.message === "request_conflict"
             ? "carCare.conflict"
-            : error.message === "car_plan_limit"
-              ? "carCare.plan_limit"
-              : "carCare.error",
+            : error.message === "revision_payload_limit"
+              ? "carCare.revision_limit"
+              : error.message === "car_plan_limit"
+                ? "carCare.plan_limit"
+                : "carCare.error",
     );
   return data;
 };
@@ -121,7 +123,6 @@ export async function saveCarRevisionServices(
       ? [...old, ...added]
       : old.map((row, i) => (i === editIndex ? added[0] : row))
   ).map((row) => ({ ...row, selected: true }));
-  if (items.length > 30) throw new Error("carCare.revision_limit");
   if (
     new Set(items.map((row) => row.description.trim().toLowerCase())).size !==
     items.length
@@ -563,19 +564,19 @@ export async function loadCarNotifications(userId, today, readBefore) {
   await auth(userId);
   const day = new Date(`${today}T12:00:00Z`);
   day.setUTCDate(day.getUTCDate() + 14);
-  let query = supabase.from("car_plan_status")
-        .select(
-          "id,car_id,car_name,description,next_km,next_date,current_km,last_service_date,last_service_km,updated_at",
-        )
-        .eq("user_id", userId)
-        .eq("enabled", true)
-        .eq("is_hidden", false)
-        .eq("reminders_enabled", true)
-        .or(
-          `next_date.lte.${day.toISOString().slice(0, 10)},km_remaining.lte.500`,
-        )
-        .order("id");
-  if (Date.parse(readBefore) >= Date.parse(`${today}T00:00:00`)) query = query.gt("updated_at", readBefore);
+  let query = supabase
+    .from("car_plan_status")
+    .select(
+      "id,car_id,car_name,description,next_km,next_date,current_km,last_service_date,last_service_km,updated_at",
+    )
+    .eq("user_id", userId)
+    .eq("enabled", true)
+    .eq("is_hidden", false)
+    .eq("reminders_enabled", true)
+    .or(`next_date.lte.${day.toISOString().slice(0, 10)},km_remaining.lte.500`)
+    .order("id");
+  if (Date.parse(readBefore) >= Date.parse(`${today}T00:00:00`))
+    query = query.gt("updated_at", readBefore);
   return checked(await query.limit(51)) || [];
 }
 

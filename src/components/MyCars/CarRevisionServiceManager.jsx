@@ -26,9 +26,6 @@ export function RevisionServiceActions({
   const { t } = useTranslation();
   const [dialog, setDialog] = useState(null);
   const client = useQueryClient();
-  const full =
-    target.source === "service" &&
-    (target.record.service_items?.length || 0) >= 30;
   const saved = () => {
     setDialog(null);
     refreshCarRevision(client, userId, car.id);
@@ -39,7 +36,6 @@ export function RevisionServiceActions({
         <button
           type="button"
           className="btn-primary"
-          disabled={full}
           onClick={() => setDialog({ kind: "add", target })}
         >
           <Plus size={16} aria-hidden="true" />
@@ -48,14 +44,12 @@ export function RevisionServiceActions({
         <button
           type="button"
           className="btn-secondary"
-          disabled={full}
           onClick={() => setDialog({ kind: "copy", target })}
         >
           <Copy size={16} aria-hidden="true" />
           {t("carCare.revision_copy_services")}
         </button>
       </div>
-      {full && <p className="car-care-muted">{t("carCare.revision_limit")}</p>}
       {dialog?.kind === "add" && (
         <RevisionServiceEditor
           userId={userId}
@@ -202,11 +196,6 @@ export function RevisionServiceEditor({
                     )
                   : knownNames
               }
-              limit={
-                target.source === "service"
-                  ? 30 - (target.record.service_items?.length || 0)
-                  : 30
-              }
               busy={busy}
               customName={description}
               onCustomNameChange={setDescription}
@@ -337,10 +326,6 @@ export function RevisionServiceCopy({
       : knownNames
     ).map(nameKey),
   );
-  const limit =
-    target.source === "service"
-      ? 30 - (target.record.service_items?.length || 0)
-      : 30;
   const selected = Object.values(chosen);
 
   const filters = { kind: "revision", search: term, km: "" };
@@ -547,11 +532,7 @@ export function RevisionServiceCopy({
                         <input
                           type="checkbox"
                           checked={checked}
-                          disabled={
-                            busy ||
-                            exists ||
-                            (!checked && selected.length >= limit)
-                          }
+                          disabled={busy || exists}
                           onChange={(e) =>
                             setChosen((prev) => {
                               const next = { ...prev };

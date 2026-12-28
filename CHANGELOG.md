@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.22.0] - 2026-12-27
+
+- Meus Carros: selecionar/desmarcar todos os serviços visíveis do catálogo, respeitando filtros e evitando duplicatas. Os 37 serviços podem ser incluídos juntos.
+- Removido o teto de 30 serviços por revisão; permanece a proteção de tamanho de 64 KiB por envio. Revisões e observações históricas são preservadas.
+- Minhas Finanças: ao escolher uma descrição no autocomplete, até três badges mostram os últimos valores do mesmo tipo e moeda. Clicar preenche o valor; digitar ou selecionar a descrição não altera o valor atual.
+- Consulta autenticada, indexada, limitada a três registros e com cache de dez minutos; nenhuma consulta de valores durante a digitação. Os três registros podem conter valores repetidos.
+- Edição de transferência com origem, destino e inversão de contas, preservando identidade, pagamento, observações e escopo de recorrência. Pagamentos de fatura mantêm seu destino vinculado. Layouts responsivos e traduções PT/EN/ES.
+- Aplicar `20261227011107_car_revision_item_payload_limits.sql` e `20261227011110_finance_recent_amounts.sql` antes do frontend. Nenhuma tabela ou dado histórico é apagado; o contrato de dados permanece compartilhado por web e Android.
+
 ## [2.21.0] - 2026-12-26
 
 - Meus Carros: catálogo geral com 37 operações do manual, disponível para qualquer veículo, com seleção de vários serviços, observações e cadastro de serviços pessoais reutilizáveis.

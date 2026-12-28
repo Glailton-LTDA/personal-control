@@ -351,7 +351,7 @@ it("keeps selected names across candidate pages, sends one atomic batch and clea
     api.addLegacyRevisionServices.mock.calls[0][4].map((i) => i.description),
   ).toEqual(["Air", "Brake"]);
 });
-it("limits selections to the remaining space in the revision and hides writes for READ access", async () => {
+it("keeps copying available beyond thirty services and hides writes for READ access", async () => {
   mount(
     <RevisionServiceCopy
       userId="owner"
@@ -371,7 +371,7 @@ it("limits selections to the remaining space in the revision and hides writes fo
   );
   await screen.findByLabelText("Air");
   fireEvent.click(screen.getByLabelText("Air"));
-  expect(screen.getByLabelText("Brake")).toBeDisabled();
+  expect(screen.getByLabelText("Brake")).toBeEnabled();
   fireEvent.click(screen.getByLabelText("Air"));
   expect(screen.getByLabelText("Brake")).toBeEnabled();
   cleanup();
@@ -530,7 +530,7 @@ it("finds an older source beyond the first history page and excludes the target 
   fireEvent.click(screen.getByText("carCare.previous"));
   await screen.findByText("carCare.revision_copy_no_history");
 });
-it("does not query sources or allow more services after the revision has reached its capacity", () => {
+it("allows adding and copying beyond thirty services without prefetching sources", () => {
   mount(
     <RevisionServiceActions
       userId="owner"
@@ -541,8 +541,8 @@ it("does not query sources or allow more services after the revision has reached
       canWrite
     />,
   );
-  expect(screen.getByText("carCare.revision_add_service")).toBeDisabled();
-  expect(screen.getByText("carCare.revision_copy_services")).toBeDisabled();
-  expect(screen.getByText("carCare.revision_limit")).toBeVisible();
+  expect(screen.getByText("carCare.revision_add_service")).not.toBeDisabled();
+  expect(screen.getByText("carCare.revision_copy_services")).not.toBeDisabled();
+  expect(screen.queryByText("carCare.revision_limit")).toBeNull();
   expect(api.listCarRevisions).not.toHaveBeenCalled();
 });
