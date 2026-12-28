@@ -119,10 +119,6 @@ it("rejects empty, repeated or oversized service submissions and invalid dates/t
   for (const items of [
     [],
     [item, { ...item, description: "oil" }],
-    Array.from({ length: 31 }, (_, i) => ({
-      ...item,
-      description: `Service ${i}`,
-    })),
   ])
     expect(() => carServicePayload(form, items)).toThrow("choose_services");
   expect(() => carServicePayload({ ...form, date: "wrong" }, [item])).toThrow(
@@ -265,4 +261,18 @@ it("allows an empty revision only in the explicit revision workflow and preserve
       { description: "Oil", selected: true, match_plan: true },
     ]).items[0],
   ).toMatchObject({ description: "Oil", match_plan: true });
+});
+
+it("accepts the entire 37-item catalogue and rejects oversized text payloads instead of counting items", () => {
+  const items = Array.from({ length: 37 }, (_, i) => ({
+    ...item,
+    description: `Service ${i}`,
+  }));
+  expect(carServicePayload(form, items).items).toHaveLength(37);
+  expect(() =>
+    carServicePayload(
+      form,
+      items.map((row) => ({ ...row, notes: "x".repeat(4000) })),
+    ),
+  ).toThrow("revision_limit");
 });

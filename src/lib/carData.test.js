@@ -355,6 +355,10 @@ it("merges earlier per-item comments and legacy notes using bounded parent-filte
   ).rejects.toThrow("carCare.error");
 });
 it("reports concurrency and plan-limit errors without exposing raw backend messages", async () => {
+  state.rpc.mockResolvedValueOnce({ error: { message: "revision_payload_limit" } });
+  await expect(
+    api.recordCarService("owner", "car", "operation", form, items),
+  ).rejects.toThrow("carCare.revision_limit");
   state.rpc.mockResolvedValueOnce({ error: { message: "request_conflict" } });
   await expect(
     api.recordCarService("owner", "car", "operation", form, items),
@@ -664,8 +668,9 @@ it("rejects a different parent, one-off records, duplicate names, invalid edits 
     [
       {
         ...revision,
-        service_items: Array.from({ length: 30 }, (_, i) => ({
+        service_items: Array.from({ length: 37 }, (_, i) => ({
           description: "S" + i,
+          notes: "x".repeat(4000),
         })),
       },
       [{ description: "Air" }],

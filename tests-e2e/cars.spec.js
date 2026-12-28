@@ -1025,3 +1025,77 @@ test("edits the legacy revision total separately from services", async ({
     fullPage: false,
   });
 });
+
+for (const width of [320, 768, 1440])
+  test(
+    `selects all 37 catalogue services without a quantity ceiling at ${width}px`,
+    { tag: "@responsive" },
+    async ({ page }) => {
+      test.setTimeout(60000);
+      await page.setViewportSize({ width, height: 950 });
+      const state = await setup(page, width === 768 ? "light" : "dark");
+      const catalogue = Array.from({ length: 37 }, (_, i) => ({
+        id: `catalogue-${i}`,
+        user_id: null,
+        description: `Operação sintética ${i + 1}`,
+        labels: {
+          pt: `Operação sintética ${i + 1}`,
+          en: `Synthetic operation ${i + 1}`,
+          es: `Operación sintética ${i + 1}`,
+        },
+        category: "engine",
+        source_page: 217,
+        source_file: "manual-sintetico.pdf",
+      }));
+      let reads = 0;
+      await page.route("**/rest/v1/car_service_catalog*", (route) => {
+        reads++;
+        return route.fulfill({ json: catalogue });
+      });
+      await page
+        .getByRole("button", { name: "Registrar revisão", exact: true })
+        .click();
+      let dialog = page.getByRole("dialog");
+      await dialog
+        .getByLabel("Data da revisão", { exact: true })
+        .fill("2026-12-25");
+      await dialog.getByLabel("Quilometragem", { exact: true }).fill("60000");
+      await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+      const detail = page.locator(".car-revision-detail");
+      await detail
+        .getByRole("button", { name: "Adicionar serviço", exact: true })
+        .click();
+      dialog = page.getByRole("dialog");
+      await dialog
+        .getByRole("button", { name: "Selecionar todos", exact: true })
+        .click();
+      await expect(dialog.getByRole("checkbox", { checked: true })).toHaveCount(
+        37,
+      );
+      expect(reads).toBe(1);
+      await dialog
+        .getByRole("button", { name: "Desmarcar todos", exact: true })
+        .click();
+      await expect(dialog.getByRole("checkbox", { checked: true })).toHaveCount(
+        0,
+      );
+      await dialog
+        .getByRole("button", { name: "Selecionar todos", exact: true })
+        .click();
+      await expect(
+        dialog.getByRole("button", { name: "Salvar", exact: true }),
+      ).toBeInViewport();
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await page.screenshot({
+        path: `/workspace/artifacts/finance-services-2.22/catalogue-${width}.png`,
+      });
+      await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      expect(state.services).toHaveLength(1);
+      expect(state.services[0].service_items).toHaveLength(37);
+      expect(reads).toBe(1);
+      expect(state.extractions).toHaveLength(0);
+    },
+  );

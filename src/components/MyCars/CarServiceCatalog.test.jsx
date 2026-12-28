@@ -201,3 +201,43 @@ it("uses accent-insensitive search and does not double-submit a pending creation
   });
   await waitFor(() => expect(onChange).toHaveBeenCalled());
 });
+
+it("selects all 37 services in one click without additional requests and clears them", async () => {
+  api.listCarServiceCatalog.mockResolvedValue(
+    Array.from({ length: 37 }, (_, i) => ({
+      id: String(i),
+      description: `Service ${i}`,
+      category: "custom",
+      labels: {},
+    })),
+  );
+  mount();
+  fireEvent.click(await screen.findByText("carCare.catalog_select_all"));
+  expect(onChange.mock.calls.at(-1)[0]).toHaveLength(37);
+  expect(screen.getByText("carCare.catalog_select_all")).toBeDisabled();
+  expect(api.listCarServiceCatalog).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByText("carCare.catalog_clear_all"));
+  expect(onChange).toHaveBeenLastCalledWith([]);
+});
+it("selects only visible options, skips recorded names and preserves previous notes across filters", async () => {
+  mount({ knownNames: ["Freios"] });
+  fireEvent.click(await screen.findByText("carCare.catalog_select_all"));
+  expect(onChange.mock.calls.at(-1)[0].map((row) => row.description)).toEqual([
+    "Oil",
+  ]);
+  fireEvent.click(screen.getByText("carCare.item_notes"));
+  fireEvent.change(screen.getByLabelText("carCare.catalog_notes_for:Oil"), {
+    target: { value: "Keep this" },
+  });
+  fireEvent.change(screen.getByLabelText("carCare.catalog_search"), {
+    target: { value: "brak" },
+  });
+  expect(screen.getByText("carCare.catalog_select_visible")).toBeDisabled();
+  expect(screen.getByText("carCare.catalog_clear_visible")).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("carCare.catalog_search"), {
+    target: { value: "oil" },
+  });
+  expect(onChange.mock.calls.at(-1)[0][0].notes).toBe("Keep this");
+  fireEvent.click(screen.getByText("carCare.catalog_clear_visible"));
+  expect(onChange).toHaveBeenLastCalledWith([]);
+});
