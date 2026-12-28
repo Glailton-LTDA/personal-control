@@ -73,7 +73,6 @@ export function carServicePayload(
   const selected = items.filter((item) => item.selected);
   if (
     (!selected.length && !(allowEmptyRevision && form.kind === "revision")) ||
-    selected.length > 30 ||
     new Set(selected.map((item) => item.description.trim().toLocaleLowerCase()))
       .size !== selected.length
   )
@@ -81,7 +80,7 @@ export function carServicePayload(
   if (!carDate(form.date)) throw new Error("carCare.invalid_date");
   if ((form.notes || "").length > 4000 || (form.workshop || "").length > 200)
     throw new Error("carCare.invalid_text");
-  return {
+  const payload = {
     ...(form.edit
       ? { edit: true, expected_updated_at: form.expected_updated_at }
       : {}),
@@ -123,6 +122,9 @@ export function carServicePayload(
       return result;
     }),
   };
+  if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > 65536)
+    throw new Error("carCare.revision_limit");
+  return payload;
 }
 export function carPlanPayload(items) {
   if (!items.length || items.length > 100)

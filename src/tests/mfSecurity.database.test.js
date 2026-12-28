@@ -43,6 +43,7 @@ beforeAll(async () => {
   await pg.exec(migration('mf_atomic_finance_writes.sql'));
   await pg.exec(migration('mf_review_consistency.sql'));
   await pg.exec(migration('multiple_goal_accounts.sql'));
+  await pg.exec(migration('finance_recent_amounts.sql'));
 }, 60000);
 afterAll(async () => { await pg?.close(); });
 beforeEach(async () => {
@@ -290,4 +291,209 @@ describe('multiple goal accounts shared contract', () => {
     expect((await pg.query('select account_ids from mf_goals where id=$1',[id])).rows[0].account_ids).toEqual([accA]);
   });
 
+});
+
+it('returns only the latest three amounts of the same description/type/currency, even outside the autocomplete window', async () => {
+  await pg.query(
+    "insert into mf_accounts(id,user_id,name,currency) values('20000000-0000-4000-8000-000000000003',$1,'USD','USD')",
+    [A],
+  );
+  await pg.query(
+    "insert into mf_transactions(user_id,account_id,type,description,amount,payment_date,status) select $1,$2,'DESPESA','Other '||n,1,current_date-1,'PAGO' from generate_series(1,400) n",
+    [A, accA],
+  );
+  await pg.query(
+    "insert into mf_transactions(user_id,account_id,type,description,amount,payment_date,status) values($1,$2,'DESPESA','Água',28,current_date-100,'PAGO'),($1,$2,'DESPESA','Água',30,current_date-90,'PAGO'),($1,$2,'DESPESA','Água',32,current_date-80,'PENDENTE'),($1,$2,'DESPESA','Água',50,current_date-200,'PAGO'),($1,$2,'RECEITA','Água',999,current_date,'PAGO'),($1,$2,'DESPESA','Água',888,current_date,'CANCELADO'),($1,$2,'DESPESA','Água',-40,current_date,'PAGO'),($1,$2,'DESPESA','Água',666,current_date+20,'PAGO'),($1,'20000000-0000-4000-8000-000000000003','DESPESA','Água',777,current_date,'PAGO'),($3,$4,'DESPESA','Água',555,current_date,'PAGO')",
+    [A, accA, B, accB],
+  );
+  await asUser();
+  const rows = (
+    await pg.query(
+      "select amount from mf_recent_amounts('Água','DESPESA','BRL')",
+    )
+  ).rows;
+  expect(rows.map((r) => r.amount)).toEqual(['32.00', '30.00', '28.00']);
+  expect(
+    (
+      await pg.query(
+        "select amount from mf_recent_amounts('Água','RECEITA','BRL')",
+      )
+    ).rows.map((r) => r.amount),
+  ).toEqual(['999.00']);
+  expect(
+    (
+      await pg.query(
+        "select amount from mf_recent_amounts('Água','DESPESA','USD')",
+      )
+    ).rows.map((r) => r.amount),
+  ).toEqual(['777.00']);
+  await admin();
+  await asUser(B);
+  expect(
+    (
+      await pg.query(
+        "select amount from mf_recent_amounts('Água','DESPESA','BRL')",
+      )
+    ).rows.map((r) => r.amount),
+  ).toEqual(['555.00']);
+});
+it('does not expose the recent amount RPC anonymously or without a user identity', async () => {
+  expect(
+    (
+      await pg.query(
+        "select has_function_privilege('anon','public.mf_recent_amounts(text,text,text,date)','execute') allowed",
+      )
+    ).rows[0].allowed,
+  ).toBe(false);
+  await pg.exec("set role authenticated; set request.jwt.claim.sub=''");
+  await expect(
+    pg.query("select amount from mf_recent_amounts('Água','DESPESA','BRL')"),
+  ).rejects.toThrow(/auth_required/);
+});
+it('rejects invalid recent-value arguments before returning financial data', async () => {
+  await asUser();
+  await expect(
+    pg.query(
+      "select amount from mf_recent_amounts('Água','TRANSFERENCIA','BRL')",
+    ),
+  ).rejects.toThrow(/invalid_recent_amounts/);
+});
+it('keeps the exact description predicate with the native hash index', async () => {
+  await asUser();
+  expect(
+    (
+      await pg.query(
+        "select amount from mf_recent_amounts('missing','DESPESA','BRL')",
+      )
+    ).rows,
+  ).toEqual([]);
+});
+it('uses the recent-amount index under authenticated RLS instead of scanning ten thousand unrelated transactions', async () => {
+  await pg.query(
+    "insert into mf_transactions(user_id,account_id,type,description,amount,payment_date,status) select $1,$2,'DESPESA','Other '||n,1,current_date-1,'PAGO' from generate_series(1,10000) n",
+    [A, accA],
+  );
+  await pg.query(
+    "insert into mf_transactions(user_id,account_id,type,description,amount,payment_date,status) select $1,$2,'DESPESA','Água',30,current_date-n,'PAGO' from generate_series(1,3) n",
+    [A, accA],
+  );
+  await pg.exec('analyze mf_transactions; analyze mf_accounts;');
+  await asUser();
+  const statement = migration('finance_recent_amounts.sql')
+    .split('return query ')[1]
+    .split(';')[0]
+    .replaceAll('caller', '$1')
+    .replaceAll('p_description', '$2')
+    .replaceAll('p_type', '$3')
+    .replaceAll('p_currency', '$4')
+    .replaceAll('p_before', 'current_date');
+  const plan = (
+    await pg.query('explain (analyze,format json) ' + statement, [
+      A,
+      'Água',
+      'DESPESA',
+      'BRL',
+    ])
+  ).rows[0]['QUERY PLAN'][0].Plan;
+  const nodes = [];
+  const visit = (node) => {
+    nodes.push(node);
+    (node.Plans || []).forEach(visit);
+  };
+  visit(plan);
+  expect(
+    nodes.some((node) => node['Index Name'] === 'mf_recent_amounts_lookup'),
+  ).toBe(true);
+  expect(
+    nodes.some(
+      (node) =>
+        node['Node Type'] === 'Seq Scan' &&
+        node['Relation Name'] === 'mf_transactions',
+    ),
+  ).toBe(false);
+  expect(plan['Actual Rows']).toBe(3);
+});
+it('accepts long descriptions without a B-tree index-size failure and retains repeated values', async () => {
+  const description = 'Á'.repeat(4096);
+  await pg.query(
+    "insert into mf_transactions(user_id,account_id,type,description,amount,payment_date,status) select $1,$2,'DESPESA',$3,30,current_date-n,'PAGO' from generate_series(1,3) n",
+    [A, accA, description],
+  );
+  await asUser();
+  const rows = (
+    await pg.query("select amount from mf_recent_amounts($1,'DESPESA','BRL')", [
+      description,
+    ])
+  ).rows;
+  expect(rows.map((row) => row.amount)).toEqual(['30.00', '30.00', '30.00']);
+});
+it('updates only the transfer destination while preserving its identity, payment and notes', async () => {
+  const oldDest = '20000000-0000-4000-8000-000000000003',
+    newDest = '20000000-0000-4000-8000-000000000004';
+  await pg.query(
+    "insert into mf_accounts(id,user_id,name) values($1,$3,'Old'),($2,$3,'New')",
+    [oldDest, newDest, A],
+  );
+  await asUser();
+  const before = (
+    await pg.query(
+      "insert into mf_transactions(user_id,account_id,transfer_account_id,type,description,amount,payment_date,effective_date,status,notes) values($1,$2,$3,'TRANSFERENCIA','Synthetic transfer',32.10,current_date,current_date,'PAGO','Keep this note') returning id,amount::text,status,notes,effective_date",
+      [A, accA, oldDest],
+    )
+  ).rows[0];
+  await pg.query(
+    'update mf_transactions set transfer_account_id=$1 where id=$2',
+    [newDest, before.id],
+  );
+  const after = (
+    await pg.query(
+      'select id,amount::text,status,notes,effective_date,transfer_account_id from mf_transactions where id=$1',
+      [before.id],
+    )
+  ).rows[0];
+  expect(after).toEqual({ ...before, transfer_account_id: newDest });
+  expect(
+    (await pg.query('select count(*)::int n from mf_transactions')).rows[0].n,
+  ).toBe(1);
+  await asUser(B);
+  expect(
+    (
+      await pg.query(
+        'update mf_transactions set transfer_account_id=$1 where id=$2 returning id',
+        [accB, before.id],
+      )
+    ).rows,
+  ).toEqual([]);
+});
+it('rejects a transfer destination belonging to another owner atomically', async () => {
+  await pg.query(
+    "insert into mf_accounts(id,user_id,name) values('20000000-0000-4000-8000-000000000003',$1,'Destination')",
+    [A],
+  );
+  await asUser();
+  const id = (
+    await pg.query(
+      "insert into mf_transactions(user_id,account_id,transfer_account_id,type,description,amount,payment_date) values($1,$2,'20000000-0000-4000-8000-000000000003','TRANSFERENCIA','Synthetic',1,current_date) returning id",
+      [A, accA],
+    )
+  ).rows[0].id;
+  await pg.exec('savepoint unauthorized_destination');
+  await expect(
+    pg.query(
+      'update mf_transactions set transfer_account_id=$1,amount=999 where id=$2',
+      [accB, id],
+    ),
+  ).rejects.toThrow(/mf_reference_not_authorized/);
+  await pg.exec('rollback to savepoint unauthorized_destination');
+  expect(
+    (
+      await pg.query(
+        'select amount::text,transfer_account_id from mf_transactions where id=$1',
+        [id],
+      )
+    ).rows[0],
+  ).toEqual({
+    amount: '1.00',
+    transfer_account_id: '20000000-0000-4000-8000-000000000003',
+  });
 });

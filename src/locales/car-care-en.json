@@ -171,7 +171,7 @@
     "revision_copy_selected_other": "{{count}} services selected",
     "revision_already_present": "Already in this revision",
     "revision_add_selected": "Add selected",
-    "revision_limit": "A revision supports up to 30 services.",
+    "revision_limit": "The revision content is too large. Shorten the notes and try again.",
     "duplicate_service": "One of the services is already in this revision. Check your selection before saving.",
     "single_history_title": "One-off services",
     "revision_record_item": "Record",
@@ -235,7 +235,11 @@
     "catalog_group_body": "Body and safety",
     "catalog_group_electrical": "Electrical system",
     "catalog_group_custom": "My services",
-    "catalog_custom_revision_hint": "Use “Create service” to reuse this name in your catalogue, or save it only in this revision."
+    "catalog_custom_revision_hint": "Use “Create service” to reuse this name in your catalogue, or save it only in this revision.",
+    "catalog_select_all": "Select all",
+    "catalog_clear_all": "Deselect all",
+    "catalog_select_visible": "Select visible",
+    "catalog_clear_visible": "Deselect visible"
   },
   "pushPrefs": {
     "type_cars": "Vehicle maintenance"

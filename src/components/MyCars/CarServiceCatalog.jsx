@@ -20,7 +20,7 @@ export function CarServiceCatalog({
   selected = [],
   onChange,
   knownNames = [],
-  limit = 30,
+  limit = Infinity,
   busy = false,
   customName,
   onCustomNameChange,
@@ -63,6 +63,28 @@ export function CarServiceCatalog({
   );
   const categories = [...new Set(rows.map((row) => row.category))];
   const names = new Set(knownNames.map(key));
+  const chosenItem = (row) =>
+    selected.find(
+      (item) =>
+        item.catalog_id === row.id || key(item.description) === key(row.name),
+    );
+  const existingItem = (row) =>
+    names.has(key(row.name)) ||
+    names.has(key(row.description)) ||
+    Object.values(row.labels || {}).some((name) => names.has(key(name)));
+  const visible = rows.filter(
+    (row) =>
+      (category === "all" || category === row.category) &&
+      searchKey(row.name).includes(searchKey(search)),
+  );
+  const missing = [
+    ...new Map(
+      visible
+        .filter((row) => !existingItem(row) && !chosenItem(row))
+        .map((row) => [key(row.name), row]),
+    ).values(),
+  ];
+  const filtered = category !== "all" || search.trim();
   const add = (row) =>
     onChange([
       ...selected,
@@ -102,6 +124,53 @@ export function CarServiceCatalog({
           </select>
         </CarField>
       </div>
+      {onChange && query.isSuccess && (
+        <div className="car-care-wrap">
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy || !missing.length || selected.length >= limit}
+            onClick={() =>
+              onChange([
+                ...selected,
+                ...missing
+                  .slice(0, Math.max(0, limit - selected.length))
+                  .map((row) => ({
+                    id: crypto.randomUUID(),
+                    catalog_id: row.id,
+                    description: row.name,
+                    notes: "",
+                    plan_id: null,
+                  })),
+              ])
+            }
+          >
+            {t(
+              filtered
+                ? "carCare.catalog_select_visible"
+                : "carCare.catalog_select_all",
+            )}
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy || !visible.some(chosenItem)}
+            onClick={() =>
+              onChange(
+                selected.filter(
+                  (item) => !visible.some((row) => chosenItem(row) === item),
+                ),
+              )
+            }
+          >
+            {t(
+              filtered
+                ? "carCare.catalog_clear_visible"
+                : "carCare.catalog_clear_all",
+            )}
+          </button>
+        </div>
+      )}
       {query.isPending ? (
         <p role="status">{t("common.loading")}</p>
       ) : query.isError ? (
@@ -124,16 +193,8 @@ export function CarServiceCatalog({
                 searchKey(row.name).includes(searchKey(search)),
             )
             .map((row) => {
-              const chosen = selected.find(
-                (item) =>
-                  item.catalog_id === row.id ||
-                  key(item.description) === key(row.name),
-              );
-              const exists =
-                names.has(key(row.name)) ||
-                Object.values(row.labels || {}).some((name) =>
-                  names.has(key(name)),
-                );
+              const chosen = chosenItem(row);
+              const exists = existingItem(row);
               return (
                 <article key={row.id} className="car-catalog-option">
                   {onChange ? (

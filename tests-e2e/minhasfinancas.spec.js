@@ -341,6 +341,14 @@ test.describe('Minhas Finanças — E2E (Fase 9)', () => {
         return route.fulfill({ status: 204, headers: CORS });
       }
       const fn = new URL(request.url()).pathname.split('/').pop();
+      if (request.method() === 'POST' && fn === 'mf_recent_amounts') {
+        const args = request.postDataJSON();
+        const rows = (store.mf_transactions || [])
+          .filter(row => row.description === args.p_description && row.type === args.p_type && row.status !== 'CANCELADO' && Number(row.amount) > 0 && row.payment_date <= args.p_before && (store.mf_accounts || []).some(account => account.id === row.account_id && (account.currency || 'BRL') === args.p_currency))
+          .sort((a, b) => b.payment_date.localeCompare(a.payment_date) || b.id.localeCompare(a.id))
+          .slice(0, 3).map(row => ({ id: row.id, amount: String(row.amount), payment_date: row.payment_date }));
+        return route.fulfill({ status: 200, headers: CORS, json: rows });
+      }
       if (request.method() === 'POST' && fn === 'mf_month_summary') {
         page.mfRpcHits = (page.mfRpcHits || 0) + 1;
         let body = {};
