@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.22.1] - 2027-01-01
+
+- Minhas Finanças: alinha os campos de quantidade e desconto na antecipação de parcelas do cartão, inclusive quando o rótulo ocupa mais de uma linha.
+- Preserva o empilhamento no celular e o rodapé de ações visível, sem alterar cálculos, gravações ou consultas. Sem migration.
+
 ## [2.22.0] - 2026-12-27
 
 - Meus Carros: selecionar/desmarcar todos os serviços visíveis do catálogo, respeitando filtros e evitando duplicatas. Os 37 serviços podem ser incluídos juntos.
