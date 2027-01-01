@@ -216,7 +216,7 @@ export default function MFCardAnticipateModal({ tx, card, user, onClose }) {
               {t('minhasfinancas.card_anticipate_desc')}
             </p>
 
-            <div className="form-grid" style={{ marginBottom: '0.75rem' }}>
+            <div className="form-grid" style={{ marginBottom: '0.75rem', alignItems: 'end' }}>
               <div className="input-group">
                 <label>{t('minhasfinancas.card_anticipate_count')}</label>
                 <input
