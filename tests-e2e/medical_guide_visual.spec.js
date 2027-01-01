@@ -333,7 +333,9 @@ test.describe("medical guide visual refresh", { tag: "@responsive" }, () => {
           await page.getByRole("button", { name: forward ? "Próximo mês" : "Mês anterior", exact: true }).click();
           visibleMonth += forward ? 1 : -1;
         }
-        const button = page.locator(".health-treatment-calendar").getByRole("button", { name: new RegExp(date) });
+        // Day 2 must not also match days 12/22; month abbreviations contain dots.
+        const datePrefix = date.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const button = page.locator(".health-treatment-calendar").getByRole("button", { name: new RegExp(`^${datePrefix}:`) });
         await expect(button).toBeVisible();
         const reads = requests.filter(r => r.name === "health_treatment_calendar").length;
         await button.click();

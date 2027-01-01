@@ -199,3 +199,111 @@ for (const width of [320, 768, 1440])
       expect(table.mf_transactions).toHaveLength(4);
     },
   );
+
+for (const width of [320, 768, 1440])
+  test(
+    `anticipation fields stay aligned with wrapping labels at ${width}px`,
+    { tag: "@responsive" },
+    async ({ page }) => {
+      test.setTimeout(90000);
+      await page.setViewportSize({ width, height: 950 });
+      const table = await mockResponsiveApp(page, {
+        theme: width === 768 ? "light" : "dark",
+      });
+      const today = new Date().toISOString().slice(0, 10);
+      table.mf_accounts.push({
+        id: "test-card",
+        user_id: responsiveOwner,
+        name: "Cartão de teste",
+        account_type: "CARTAO",
+        currency: "BRL",
+        closing_day: 10,
+        due_day: 20,
+        linked_account_id: "account",
+        sort_order: 2,
+      });
+      table.mf_transactions = Array.from({ length: 6 }, (_, index) => {
+        const date = new Date(`${today}T12:00:00Z`);
+        date.setUTCMonth(date.getUTCMonth() + index - 2);
+        return {
+          id: `purchase-${index + 1}`,
+          user_id: responsiveOwner,
+          account_id: "test-card",
+          type: "DESPESA",
+          description: "Compra sintética parcelada",
+          amount: 33.3,
+          payment_date: date.toISOString().slice(0, 10),
+          status: "PAGO",
+          installments_current: index + 1,
+          installments_total: 6,
+          parent_transaction_id: index ? "purchase-1" : null,
+          invoice_close: `${date.toISOString().slice(0, 7)}-10`,
+        };
+      });
+      await loginResponsive(page);
+      await page.goto("/minhasfinancas/transactions");
+      await expect(page.getByTestId("mf-transacoes")).toBeVisible();
+      await page
+        .getByTestId(
+          width <= 768 ? "mf-tx-open-purchase-3" : "mf-tx-edit-purchase-3",
+        )
+        .click();
+      await page.getByTestId("mf-tx-detail-menu").click();
+      await page.getByTestId("mf-tx-detail-menu-anticipate").click();
+      const modal = page.getByTestId("mf-card-anticipate-modal");
+      const count = modal.getByTestId("mf-card-anticipate-count");
+      const discount = modal.getByTestId("mf-card-anticipate-discount");
+      await expect(count).toHaveValue("3");
+      await discount.fill("166");
+      await expect(discount).toHaveValue("1,66");
+      // Exercise enlarged text too: the longer quantity label must wrap,
+      // while controls in the same row still share their top/bottom edges.
+      await page.addStyleTag({
+        content:
+          '[data-testid="mf-card-anticipate-modal"] .input-group label { font-size: 20px; }',
+      });
+      for (const locale of ["pt", "en", "es"]) {
+        await page.evaluate(async (language) => {
+          const { default: i18n } = await import("/src/i18n.js");
+          await i18n.changeLanguage(language);
+        }, locale);
+        await expect
+          .poll(async () => {
+            const a = await count.boundingBox(),
+              b = await discount.boundingBox();
+            if (!a || !b) return false;
+            if (width <= 600)
+              return (
+                b.y >= a.y + a.height &&
+                Math.abs(a.x - b.x) < 1 &&
+                Math.abs(a.width - b.width) < 1
+              );
+            return Math.abs(a.y - b.y) < 1 && Math.abs(a.height - b.height) < 1;
+          })
+          .toBe(true);
+        if (width > 600 && locale === "pt") {
+          const heights = await modal
+            .locator(".form-grid label")
+            .evaluateAll((labels) =>
+              labels.map((el) => el.getBoundingClientRect().height),
+            );
+          expect(heights[0]).toBeGreaterThan(heights[1]);
+        }
+        await expect(
+          modal.getByTestId("mf-card-anticipate-confirm"),
+        ).toBeInViewport();
+        expect(
+          await modal
+            .locator(".modal-content")
+            .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        ).toBe(true);
+        if (locale === "pt")
+          await page.screenshot({
+            path: `/workspace/artifacts/card-anticipation-2.22.1/aligned-${width}.png`,
+          });
+      }
+      await modal.getByTestId("mf-card-anticipate-cancel").click();
+      await expect(modal).toBeHidden();
+      expect(table.mf_transactions).toHaveLength(6);
+    },
+  );

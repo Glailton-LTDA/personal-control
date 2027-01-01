@@ -275,6 +275,9 @@ export async function loginResponsive(page) {
   await page.locator('input[type=password]').fill('synthetic-password');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.getByTestId('welcome-message').waitFor();
+  // Finish authenticated bootstrap before a test replaces the document.
+  // WebKit otherwise reports the interrupted cross-origin reads as page errors.
+  await page.waitForLoadState('networkidle');
 }
 export async function layoutProblems(page) {
   return page.evaluate(() => {
